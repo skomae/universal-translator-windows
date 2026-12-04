@@ -79,7 +79,7 @@ jobs:
           if (-not $dumpbin) { throw "dumpbin.exe not found" }
           $exports = & $dumpbin.FullName /exports native\build\Release\bergamot_translator.dll
           $exports
-          if ($exports -notmatch 'translate') { throw "exported symbol `translate` not found" }
+          if (-not ($exports -match 'translate')) { throw "exported symbol `translate` not found" }
 
       # --- Models fetched at run time (never committed) ----------------------
 
