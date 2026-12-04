@@ -57,7 +57,10 @@ jobs:
         run: |
           # No -G: let CMake auto-detect the installed Visual Studio (windows-latest
           # now ships VS 2026, not 2022 — a hard-coded "Visual Studio 17 2022" fails).
+          # CMAKE_POLICY_VERSION_MINIMUM=3.5: marian's bundled sentencepiece declares
+          # cmake_minimum_required < 3.5, which VS 2026's CMake 4.x no longer accepts.
           cmake -S native -B native/build `
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET="x64-windows-static"
