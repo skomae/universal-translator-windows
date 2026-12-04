@@ -52,10 +52,12 @@ jobs:
           Expand-Archive -Force mkl.zip "${{ github.workspace }}\mkl"
           "MKLROOT=${{ github.workspace }}\mkl" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Configure native build (CMake + MSVC 2022 + vcpkg toolchain)
+      - name: Configure native build (CMake + MSVC + vcpkg toolchain)
         shell: pwsh
         run: |
-          cmake -S native -B native/build -G "Visual Studio 17 2022" -A x64 `
+          # No -G: let CMake auto-detect the installed Visual Studio (windows-latest
+          # now ships VS 2026, not 2022 — a hard-coded "Visual Studio 17 2022" fails).
+          cmake -S native -B native/build `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET="x64-windows-static"
