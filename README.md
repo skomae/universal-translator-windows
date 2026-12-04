@@ -19,10 +19,10 @@ otherwise.
 
 ## Layout
 
-- `native/` — CMake project + the thin DLL wrapper (`bergamot_translator.cpp`).
-  - `native/bergamot-translator/` — git submodule (browsermt/bergamot-translator).
-- `src/NativeSmoke/` — .NET 8 console smoke harness.
-- `native/fetch_models.ps1` — downloads the zh⇄en Bergamot models (Mozilla
+- `windows/native/` — CMake project + the thin DLL wrapper (`bergamot_translator.cpp`).
+  - `windows/native/bergamot-translator/` — git submodule (browsermt/bergamot-translator).
+- `windows/src/NativeSmoke/` — .NET 8 console smoke harness.
+- `windows/native/fetch_models.ps1` — downloads the zh⇄en Bergamot models (Mozilla
   firefox-translations-models registry) and the sherpa-onnx ASR model at run
   time. Model binaries are never committed.
 

@@ -49,14 +49,14 @@ jobs:
       - name: Configure native build (CMake + MSVC 2022 + vcpkg toolchain)
         shell: pwsh
         run: |
-          cmake -S native -B native/build -G "Visual Studio 17 2022" -A x64 `
+          cmake -S windows/native -B windows/native/build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET="x64-windows-static"
 
       - name: Build bergamot_translator.dll
         shell: pwsh
-        run: cmake --build native/build --config Release --parallel 3
+        run: cmake --build windows/native/build --config Release --parallel 3
 
       - name: Verify exported symbol `translate`
         shell: pwsh
@@ -66,7 +66,7 @@ jobs:
           $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
                      Where-Object { $_.FullName -match 'Hostx64\\x64\\' } | Select-Object -First 1
           if (-not $dumpbin) { throw "dumpbin.exe not found" }
-          $exports = & $dumpbin.FullName /exports native\build\Release\bergamot_translator.dll
+          $exports = & $dumpbin.FullName /exports windows\native\build\Release\bergamot_translator.dll
           $exports
           if ($exports -notmatch 'translate') { throw "exported symbol `translate` not found" }
 
@@ -74,19 +74,19 @@ jobs:
 
       - name: Fetch models (Bergamot zh<->en + Moonshine ASR)
         shell: pwsh
-        run: pwsh -File native/fetch_models.ps1 -OutDir models
+        run: pwsh -File windows/native/fetch_models.ps1 -OutDir models
 
       # --- .NET smoke harness -------------------------------------------------
 
       - name: Build C# harness
         shell: pwsh
-        run: dotnet build src/NativeSmoke/NativeSmoke.csproj -c Release
+        run: dotnet build windows/src/NativeSmoke/NativeSmoke.csproj -c Release
 
       - name: Run smoke harness (P/Invoke DLL + ASR)
         shell: pwsh
         run: |
-          $outDir = "src\NativeSmoke\bin\Release\net8.0"
-          Copy-Item native\build\Release\bergamot_translator.dll $outDir
+          $outDir = "windows\src\NativeSmoke\bin\Release\net8.0"
+          Copy-Item windows\native\build\Release\bergamot_translator.dll $outDir
           $modelsDir = "${{ github.workspace }}\models\bergamot"
           $asrDir = "${{ github.workspace }}\models\asr\sherpa-onnx-moonshine-tiny-en-int8"
           $wavPath = "$asrDir\test_wavs\0.wav"
