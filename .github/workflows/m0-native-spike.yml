@@ -8,7 +8,7 @@ on:
 jobs:
   build-and-smoke:
     runs-on: windows-2022
-    timeout-minutes: 120
+    timeout-minutes: 240
 
     steps:
       - name: Enable long paths (Windows MAX_PATH)

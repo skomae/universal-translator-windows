@@ -42,7 +42,7 @@ foreach ($name in $bergamotFiles.Keys) {
   if ((Test-Path $dest) -and ((Get-Item $dest).Length -gt 0)) { continue }
   $gz = "$dest.gz.part"
   Write-Host "Downloading $name"
-  curl.exe -sSL -o $gz $bergamotFiles[$name]
+  curl.exe -sSL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors -o $gz $bergamotFiles[$name]
   if ($LASTEXITCODE -ne 0) { throw "curl failed for $name" }
   Decompress-Gz $gz $dest
   Remove-Item $gz
@@ -106,7 +106,7 @@ New-Item -ItemType Directory -Force -Path $asrDir | Out-Null
 $moonTar = Join-Path $asrDir "sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
 if (-not (Test-Path (Join-Path $asrDir "sherpa-onnx-moonshine-tiny-en-int8"))) {
   Write-Host "Downloading sherpa-onnx-moonshine-tiny-en-int8"
-  curl.exe -sSL -o $moonTar "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
+  curl.exe -sSL --connect-timeout 30 --max-time 900 --retry 3 --retry-all-errors -o $moonTar "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
   if ($LASTEXITCODE -ne 0) { throw "curl failed for moonshine model" }
   tar.exe -xjf $moonTar -C $asrDir
   Remove-Item $moonTar
