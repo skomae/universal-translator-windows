@@ -6,7 +6,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Models download reliably on ubuntu-latest (the Android CI fetches the same
+  # GCS URLs there); the Windows runner stalls on storage.googleapis.com, so we
+  # fetch once on Linux and hand the result to the Windows job as an artifact.
+  fetch-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch models (Bergamot zh<->en + Moonshine ASR)
+        run: bash native/fetch_models.sh models
+
+      - name: Upload models artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: models
+          retention-days: 1
+
   build-and-smoke:
+    needs: fetch-models
     runs-on: windows-2022
     timeout-minutes: 240
 
@@ -26,6 +45,12 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Download models artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: models
+          path: models
 
       # --- Native dependency prep (mirrors browsermt/bergamot-translator's
       #     own windows.yml, which is the canonical MSVC recipe) -------------
@@ -55,10 +80,6 @@ jobs:
       - name: Configure native build (CMake + MSVC + vcpkg toolchain)
         shell: pwsh
         run: |
-          # No -G: let CMake auto-detect the installed Visual Studio (windows-latest
-          # now ships VS 2026, not 2022 — a hard-coded "Visual Studio 17 2022" fails).
-          # CMAKE_POLICY_VERSION_MINIMUM=3.5: marian's bundled sentencepiece declares
-          # cmake_minimum_required < 3.5, which VS 2026's CMake 4.x no longer accepts.
           cmake -S native -B native/build `
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
             -DCMAKE_BUILD_TYPE=Release `
@@ -80,12 +101,6 @@ jobs:
           $exports = & $dumpbin.FullName /exports native\build\Release\bergamot_translator.dll
           $exports
           if (-not ($exports -match 'translate')) { throw "exported symbol `translate` not found" }
-
-      # --- Models fetched at run time (never committed) ----------------------
-
-      - name: Fetch models (Bergamot zh<->en + Moonshine ASR)
-        shell: pwsh
-        run: pwsh -File native/fetch_models.ps1 -OutDir models
 
       # --- .NET smoke harness -------------------------------------------------
 
