@@ -16,7 +16,14 @@
 #include "translator/response_options.h"
 #include "translator/service.h"
 
-using namespace marian::bergamot;
+// Narrow usings: `using namespace marian::bergamot` would drag in bergamot's
+// `Logger` class, which collides with marian's `Logger` typedef inside
+// marian-dev/src/common/logging.h and makes `Logger` ambiguous there.
+using marian::bergamot::AsyncService;
+using marian::bergamot::parseOptionsFromFilePath;
+using marian::bergamot::Response;
+using marian::bergamot::ResponseOptions;
+using marian::bergamot::TranslationModel;
 
 namespace {
 std::mutex g_mutex;
