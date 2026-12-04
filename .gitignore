@@ -1,0 +1,37 @@
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+*.nupkg
+
+# --- CMake / native build trees ---
+build/
+native/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+*.dir/
+x64/
+Win32/
+*.ilk
+*.exp
+*.pdb
+*.lib
+*.dll
+*.exe
+
+# --- Model binaries / large artifacts (fetched at CI run time, never committed) ---
+models/
+*.onnx
+*.intgemm.alphas.bin
+*.s2t.bin
+*.spm
+*.wav
+*.tar.bz2
+*.zip
+*.gz

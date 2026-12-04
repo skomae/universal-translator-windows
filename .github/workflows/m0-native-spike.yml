@@ -1,0 +1,95 @@
+name: M0 native spike
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout (with bergamot-translator submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # --- Native dependency prep (mirrors browsermt/bergamot-translator's
+      #     own windows.yml, which is the canonical MSVC recipe) -------------
+
+      - name: Disable debug vcpkg build (release only)
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\vcpkg\triplets\x64-windows-static.cmake -Value "set(VCPKG_BUILD_TYPE release)"
+          Add-Content -Path C:\vcpkg\triplets\x64-windows.cmake -Value "set(VCPKG_BUILD_TYPE release)"
+
+      - name: Install native deps with vcpkg (protobuf + pcre2, static)
+        shell: pwsh
+        working-directory: C:\vcpkg
+        run: |
+          $Env:VCPKG_BUILD_TYPE = 'release'
+          $Env:VCPKG_DEFAULT_TRIPLET = 'x64-windows-static'
+          .\vcpkg.exe install protobuf:x64-windows-static pcre2:x64-windows-static
+
+      - name: Download static MKL (BLAS for marian)
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o mkl.zip https://data.statmt.org/romang/marian-regression-tests/ci/mkl-2020.1-windows-static.zip
+          if ($LASTEXITCODE -ne 0) { throw "MKL download failed" }
+          Expand-Archive -Force mkl.zip "${{ github.workspace }}\mkl"
+          "MKLROOT=${{ github.workspace }}\mkl" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure native build (CMake + MSVC 2022 + vcpkg toolchain)
+        shell: pwsh
+        run: |
+          cmake -S native -B native/build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET="x64-windows-static"
+
+      - name: Build bergamot_translator.dll
+        shell: pwsh
+        run: cmake --build native/build --config Release --parallel 3
+
+      - name: Verify exported symbol `translate`
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+                     Where-Object { $_.FullName -match 'Hostx64\\x64\\' } | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $exports = & $dumpbin.FullName /exports native\build\Release\bergamot_translator.dll
+          $exports
+          if ($exports -notmatch 'translate') { throw "exported symbol `translate` not found" }
+
+      # --- Models fetched at run time (never committed) ----------------------
+
+      - name: Fetch models (Bergamot zh<->en + Moonshine ASR)
+        shell: pwsh
+        run: pwsh -File native/fetch_models.ps1 -OutDir models
+
+      # --- .NET smoke harness -------------------------------------------------
+
+      - name: Build C# harness
+        shell: pwsh
+        run: dotnet build src/NativeSmoke/NativeSmoke.csproj -c Release
+
+      - name: Run smoke harness (P/Invoke DLL + ASR)
+        shell: pwsh
+        run: |
+          $outDir = "src\NativeSmoke\bin\Release\net8.0"
+          Copy-Item native\build\Release\bergamot_translator.dll $outDir
+          $modelsDir = "${{ github.workspace }}\models\bergamot"
+          $asrDir = "${{ github.workspace }}\models\asr\sherpa-onnx-moonshine-tiny-en-int8"
+          $wavPath = "$asrDir\test_wavs\0.wav"
+          Push-Location $outDir
+          .\NativeSmoke.exe $modelsDir $asrDir $wavPath
+          if ($LASTEXITCODE -ne 0) { throw "smoke harness exited $LASTEXITCODE" }
