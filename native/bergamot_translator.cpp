@@ -23,7 +23,7 @@ std::mutex g_mutex;
 std::unique_ptr<AsyncService> g_service;
 // One TranslationModel per config YAML path, loaded lazily and cached so the
 // large model files are read from disk only once per language direction.
-std::map<std::string, Ptr<TranslationModel>> g_models;
+std::map<std::string, std::shared_ptr<TranslationModel>> g_models;
 thread_local std::string g_result;
 }  // namespace
 

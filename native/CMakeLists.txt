@@ -9,6 +9,16 @@ project(universal_translator_native CXX C)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# --- One CRT for the whole build ----------------------------------------------
+# marian-dev compiles with /MT (static CRT) inside its own directory scope, and
+# vcpkg deps here are x64-windows-static (/MT), but bergamot's own src/ and app/
+# targets otherwise fall back to CMake's default /MD — producing __imp_ (dynamic
+# CRT import) unresolved externals at the final link. Force a static CRT on
+# every target so marian, bergamot and the vcpkg deps all agree.
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # --- Tune bergamot/marian for a lean library-only build ----------------------
 # Build only the marian library (skip marian-decoder/train/server CLI tools) so
 # the CI compile stays fast. Tests and CUDA are off.
