@@ -63,3 +63,13 @@ extern "C" __declspec(dllexport) const char* translate(const char* configYamlPat
   g_result = response.target.text;
   return g_result.c_str();
 }
+
+// Explicit teardown for clean process exit. The AsyncService and the cached
+// TranslationModels are otherwise destroyed as DLL statics during process
+// shutdown, where marian's destructors can fault (0xC0000005). Call this once
+// when the host is done translating.
+extern "C" __declspec(dllexport) void translate_shutdown() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_models.clear();
+  g_service.reset();
+}

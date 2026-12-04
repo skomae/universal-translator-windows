@@ -21,6 +21,11 @@ class NativeSmoke
         [MarshalAs(UnmanagedType.LPUTF8Str)] string configYamlPath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8Text);
 
+    // Tear the marian AsyncService down cleanly; destroying it as a DLL static
+    // during process exit faults (0xC0000005) on Windows.
+    [DllImport("bergamot_translator.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void translate_shutdown();
+
     const string DllExportSymbol = "translate";
 
     static string Translate(string configYamlPath, string text)
@@ -81,6 +86,10 @@ class NativeSmoke
         // --- 4) proof metadata ----------------------------------------------
         Console.WriteLine($"DLL_EXPORT={DllExportSymbol}");
         Console.WriteLine($"MODEL_AND_PKG=sherpa-onnx-moonshine-tiny-en-int8;org.k2fsa.sherpa.onnx 2.0.3");
+
+        // Tear down the native service before exit so the process ends cleanly
+        // (the DLL's static destructors fault on Windows).
+        try { translate_shutdown(); } catch { /* teardown is best-effort */ }
 
         return failures == 0 ? 0 : 1;
     }
