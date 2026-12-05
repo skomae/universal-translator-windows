@@ -26,6 +26,31 @@ otherwise.
   firefox-translations-models registry) and the sherpa-onnx ASR model at run
   time. Model binaries are never committed.
 
+## Pure-logic core (M1)
+
+`src/Core` is a net8.0 class library with the Android app's platform-free logic
+ported 1:1 (no Android APIs, no NuGet packages):
+
+| Kotlin (Android) | C# (Windows) |
+|---|---|
+| `transcription/LanguageTags.kt` | `Core/LanguageTags.cs` |
+| `transcription/TranslationEngine.kt` + `resolveEngine`/`isZhEnPair` | `Core/TranslationEngine.cs` |
+| `conversation/PinyinRuby.kt` | `Core/PinyinRuby.cs` |
+| `conversation/CaptionLines.kt` | `Core/CaptionLines.cs` (also `SpeakerTranscript`) |
+| `conversation/SwitchRecut.kt` + `LanguageCut.kt` + `ConfusableLanguages.kt` | `Core/SwitchRecut.cs` + `Core/LanguageCut.cs` |
+| `conversation/SpeakerClustering.kt` | `Core/SpeakerClustering.cs` |
+| `transcription/ModelManager.kt` (unpack + `.complete`) | `Core/ModelManager.cs` |
+| `transcription/BergamotModels.kt` (unpack + config path) | `Core/BergamotModels.cs` |
+
+Kotlin's `Character.UnicodeScript` has no .NET equivalent, so `Core/UnicodeScripts.cs`
+spells out the ranges for the scripts the logic asks about.
+
+```sh
+dotnet test src/Tests/Tests.csproj    # 79 tests
+```
+
+CI: `.github/workflows/core-tests.yml` runs the suite on `ubuntu-latest`.
+
 ## Model config
 
 The two model YAMLs (`config.zhen.yml`, `config.enzh.yml`) are byte-for-byte the

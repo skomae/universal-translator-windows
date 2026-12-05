@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>UniversalTranslator.Core</AssemblyName>
+    <RootNamespace>UniversalTranslator.Core</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <!-- Core is pure managed logic: no Android, no native, no NuGet packages. -->
+  </PropertyGroup>
+
+</Project>

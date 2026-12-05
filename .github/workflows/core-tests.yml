@@ -1,0 +1,29 @@
+name: Core tests
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Core/**'
+      - 'src/Tests/**'
+      - 'src/UniversalTranslator.sln'
+      - '.github/workflows/core-tests.yml'
+  pull_request:
+    paths:
+      - 'src/Core/**'
+      - 'src/Tests/**'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Test the pure core
+        run: dotnet test src/Tests/Tests.csproj --configuration Release --verbosity normal
