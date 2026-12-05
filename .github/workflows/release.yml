@@ -1,0 +1,275 @@
+name: Release
+
+# Cuts a downloadable, self-contained Windows x64 bundle:
+#   UniversalTranslator.exe (self-contained single file, no .NET needed)
+#   + bergamot_translator.dll (built here from native/)
+#   + models/ (Bergamot zh<->en + SenseVoice int8, fetched on Linux)
+# Runs on demand (workflow_dispatch) or on a v* tag; a workflow_dispatch / tag
+# run also publishes a GitHub Release with the zip attached.
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, e.g. 0.1.0 (defaults to the tag, else 0.0.0-dev)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  # Models download reliably on ubuntu-latest (the Android CI fetches the same
+  # GCS URLs there); storage.googleapis.com stalls on the Windows runner. The
+  # SenseVoice fetch is slimmed to model.int8.onnx + tokens.txt only.
+  fetch-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch models (Bergamot zh<->en + SenseVoice int8 only)
+        env:
+          FETCH_MOONSHINE: '0'
+        run: bash native/fetch_models.sh models
+
+      - name: Verify slimmed model tree
+        run: |
+          set -euo pipefail
+          for f in models/bergamot/config.zhen.yml models/bergamot/config.enzh.yml \
+                   models/bergamot/model.zhen.intgemm.alphas.bin \
+                   models/bergamot/model.enzh.intgemm.alphas.bin \
+                   models/asr/sensevoice/model.int8.onnx models/asr/sensevoice/tokens.txt; do
+            test -s "$f" || { echo "missing: $f"; exit 1; }
+          done
+          if [ -e models/asr/sensevoice/model.onnx ]; then
+            echo "fp32 model.onnx leaked into the models tree"; exit 1
+          fi
+          du -sh models models/bergamot models/asr/sensevoice
+          ls -l models/asr/sensevoice
+
+      - name: Upload models artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: models
+          retention-days: 1
+
+  windows-release:
+    needs: fetch-models
+    runs-on: windows-2022
+    timeout-minutes: 300
+
+    steps:
+      # Must precede checkout: the bergamot submodule tree is deep.
+      - name: Enable long paths (Windows MAX_PATH)
+        shell: pwsh
+        run: |
+          git config --system core.longpaths true
+          git config --global core.longpaths true
+
+      - name: Checkout (with bergamot-translator submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download models artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: models
+          path: models
+
+      - name: Resolve release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}".Trim()
+          if (-not $version -and $env:GITHUB_REF -like 'refs/tags/v*') {
+            $version = $env:GITHUB_REF -replace '^refs/tags/v', ''
+          }
+          if (-not $version) { $version = '0.0.0-dev' }
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Release version: $version"
+
+      # --- Native dependency prep (same recipe as m0-native-spike.yml, the
+      #     canonical browsermt/bergamot-translator MSVC build) ---------------
+
+      - name: Disable debug vcpkg build (release only)
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\vcpkg\triplets\x64-windows-static.cmake -Value "set(VCPKG_BUILD_TYPE release)"
+          Add-Content -Path C:\vcpkg\triplets\x64-windows.cmake -Value "set(VCPKG_BUILD_TYPE release)"
+
+      - name: Install native deps with vcpkg (protobuf + pcre2, static)
+        shell: pwsh
+        working-directory: C:\vcpkg
+        run: |
+          $Env:VCPKG_BUILD_TYPE = 'release'
+          $Env:VCPKG_DEFAULT_TRIPLET = 'x64-windows-static'
+          .\vcpkg.exe install protobuf:x64-windows-static pcre2:x64-windows-static
+
+      - name: Download static MKL (BLAS for marian)
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o mkl.zip https://data.statmt.org/romang/marian-regression-tests/ci/mkl-2020.1-windows-static.zip
+          if ($LASTEXITCODE -ne 0) { throw "MKL download failed" }
+          Expand-Archive -Force mkl.zip "${{ github.workspace }}\mkl"
+          "MKLROOT=${{ github.workspace }}\mkl" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure native build (CMake + MSVC + vcpkg toolchain)
+        shell: pwsh
+        run: |
+          cmake -S native -B native/build `
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET="x64-windows-static"
+
+      - name: Build bergamot_translator.dll
+        shell: pwsh
+        run: cmake --build native/build --config Release --parallel 3
+
+      - name: Verify the DLL exports `translate`
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+                     Where-Object { $_.FullName -match 'Hostx64\\x64\\' } | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $exports = & $dumpbin.FullName /exports native\build\Release\bergamot_translator.dll
+          if (-not ($exports -match 'translate')) { throw "exported symbol `translate` not found" }
+
+      # --- Self-contained publish -------------------------------------------
+
+      - name: Publish the app (win-x64, self-contained single file)
+        shell: pwsh
+        run: |
+          dotnet publish src/UniversalTranslator/UniversalTranslator.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o publish
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+          Get-ChildItem publish | Format-Table Name, Length
+
+      # --- Assemble the bundle ----------------------------------------------
+
+      - name: Assemble release folder (exe + dll + models + README)
+        shell: pwsh
+        run: |
+          $rel = "release\UniversalTranslator"
+          New-Item -ItemType Directory -Force -Path $rel | Out-Null
+          New-Item -ItemType Directory -Force -Path "$rel\models\bergamot" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$rel\models\asr\sensevoice" | Out-Null
+
+          Get-ChildItem publish -File | Where-Object { $_.Extension -ne '.pdb' } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $rel -Force }
+          Copy-Item native\build\Release\bergamot_translator.dll $rel -Force
+          Copy-Item models\bergamot\* "$rel\models\bergamot" -Force
+          Copy-Item models\asr\sensevoice\model.int8.onnx "$rel\models\asr\sensevoice" -Force
+          Copy-Item models\asr\sensevoice\tokens.txt "$rel\models\asr\sensevoice" -Force
+
+          $readme = Get-Content "packaging\windows-README.txt" -Raw
+          $readme = $readme -replace '__VERSION__', $env:RELEASE_VERSION
+          Set-Content -Path "$rel\README.txt" -Value $readme -Encoding utf8
+
+          Get-ChildItem $rel -Recurse -File | Measure-Object -Property Length -Sum |
+            ForEach-Object { "bundle files: $($_.Count), bytes: $($_.Sum)" }
+
+      - name: Verify bundle (required files present, fp32 model absent)
+        shell: pwsh
+        run: |
+          $rel = "release\UniversalTranslator"
+          $required = @(
+            "UniversalTranslator.exe",
+            "bergamot_translator.dll",
+            "README.txt",
+            "models\bergamot\config.zhen.yml",
+            "models\bergamot\config.enzh.yml",
+            "models\bergamot\model.zhen.intgemm.alphas.bin",
+            "models\bergamot\model.enzh.intgemm.alphas.bin",
+            "models\bergamot\srcvocab.enzh.spm",
+            "models\bergamot\trgvocab.enzh.spm",
+            "models\bergamot\vocab.zhen.spm",
+            "models\bergamot\lex.50.50.enzh.s2t.bin",
+            "models\bergamot\lex.50.50.zhen.s2t.bin",
+            "models\asr\sensevoice\model.int8.onnx",
+            "models\asr\sensevoice\tokens.txt"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path (Join-Path $rel $f))) { throw "bundle missing $f" }
+          }
+          if (Test-Path "$rel\models\asr\sensevoice\model.onnx") { throw "fp32 model.onnx leaked into the bundle" }
+          $exe = Get-Item "$rel\UniversalTranslator.exe"
+          if ($exe.Length -lt 20MB) { throw "exe looks too small ($($exe.Length) bytes) for a self-contained publish" }
+          Get-ChildItem $rel -Recurse -File | Sort-Object FullName |
+            Select-Object @{n='Path';e={$_.FullName.Substring((Resolve-Path $rel).Path.Length + 1)}}, Length |
+            Format-Table -AutoSize
+
+      - name: Zip the bundle
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "UniversalTranslator-windows-$env:RELEASE_VERSION-win-x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Push-Location "release\UniversalTranslator"
+          try {
+            $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+            if (Test-Path $sevenZip) {
+              & $sevenZip a -tzip -mx=5 $zip "*"
+              if ($LASTEXITCODE -ne 0) { throw "7z failed" }
+              & $sevenZip l $zip
+            } else {
+              # 7-Zip is on windows-2022, but keep a portable fallback.
+              Compress-Archive -Path * -DestinationPath $zip -CompressionLevel Optimal
+            }
+          } finally { Pop-Location }
+          $size = (Get-Item $zip).Length
+          "zip: $zip ($([math]::Round($size / 1MB, 1)) MB)"
+          if ($size -lt 100MB) { throw "zip looks too small ($size bytes)" }
+
+      - name: Upload release zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniversalTranslator-windows-win-x64
+          path: UniversalTranslator-windows-*-win-x64.zip
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Universal Translator ${{ steps.version.outputs.version }} (Windows x64)
+          files: UniversalTranslator-windows-*-win-x64.zip
+          fail_on_unmatched_files: true
+          body: |
+            Offline speech translation for Windows x64 — download the zip, extract
+            it anywhere, and double-click `UniversalTranslator.exe`.
+
+            - Self-contained: no .NET runtime, no network after download.
+            - Chinese <-> English translation (Bergamot) + SenseVoice ASR
+              (zh/en/ja/ko/yue).
+            - First run: allow microphone access when Windows asks.
+            - Unsigned build: SmartScreen -> More info -> Run anyway.
+
+            Models: Mozilla firefox-translations-models (Bergamot), k2-fsa
+            sherpa-onnx SenseVoice 2024-07-17 (int8).

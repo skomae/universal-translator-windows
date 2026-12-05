@@ -126,6 +126,44 @@ and centred on its Han character, checks the same after wrapping at a narrow
 width, samples the hold bar's half-drained pixels, and captures the transcript,
 sheet, settings and onboarding frames.
 
+## Release bundle (M4)
+
+`.github/workflows/release.yml` (`Release`) turns the app into a zip a user can
+download, extract and double-click — no .NET runtime, no network afterwards.
+
+- **fetch-models** (ubuntu-latest): `native/fetch_models.sh` with
+  `FETCH_MOONSHINE=0`. The SenseVoice archive is trimmed at extraction time to
+  `model.int8.onnx` + `tokens.txt` under `models/asr/sensevoice/`; the fp32
+  `model.onnx` (~760 MB, never loaded) is deleted, so the artifact is ~350 MB
+  instead of ~1.1 GB.
+- **windows-release** (windows-2022): the exact M0 native recipe (long paths,
+  vcpkg protobuf+pcre2 static, static MKL, CMake/MSVC → `bergamot_translator.dll`),
+  then `dotnet publish -c Release -r win-x64 --self-contained true
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
+  (≈53 MB single exe), then assembles
+
+  ```
+  UniversalTranslator.exe
+  bergamot_translator.dll
+  README.txt
+  models/bergamot/           7 model files + config.zhen.yml + config.enzh.yml
+  models/asr/sensevoice/     model.int8.onnx + tokens.txt
+  ```
+
+  verifies every required file is present and the fp32 model is absent, and zips
+  it as `UniversalTranslator-windows-<version>-win-x64.zip`.
+- Triggers: `workflow_dispatch` (input `version`, e.g. `0.1.0`) and `v*` tags;
+  either one also publishes a GitHub Release with the zip attached
+  (`softprops/action-gh-release@v2`). Dispatch without a version produces
+  `0.0.0-dev` and no meaningful tag intent — pass a version for a real release.
+
+Zero-argument run: `AppOptions` looks for `models/` beside the executable first
+(short `asr/sensevoice/` folder, then the archive folder name), and
+`NativeDlls` resolves `bergamot_translator.dll` from `AppPaths.ExeDirectory`
+(`Environment.ProcessPath`, stable under `PublishSingleFile`) before the repo
+paths. `UNIVERSAL_TRANSLATOR_MODELS` / `UT_BERGAMOT_DLL` still override.
+`packaging/windows-README.txt` is the end-user README inside the zip.
+
 ## Model config
 
 The two model YAMLs (`config.zhen.yml`, `config.enzh.yml`) are byte-for-byte the

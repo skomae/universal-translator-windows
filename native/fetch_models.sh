@@ -83,25 +83,41 @@ alignment: soft
 EOF
 
 # --- sherpa-onnx Moonshine tiny en int8 (small + fast for the M0 spike) ------
-MOON_DIR="$OUT_DIR/asr/sherpa-onnx-moonshine-tiny-en-int8"
-if [ ! -d "$MOON_DIR" ]; then
-  echo "Downloading sherpa-onnx-moonshine-tiny-en-int8"
-  curl "${curl_args[@]}" -o "$OUT_DIR/asr/moonshine.tar.bz2" \
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
-  tar -xjf "$OUT_DIR/asr/moonshine.tar.bz2" -C "$OUT_DIR/asr"
-  rm -f "$OUT_DIR/asr/moonshine.tar.bz2"
+# The release pipeline only ships SenseVoice, so it sets FETCH_MOONSHINE=0.
+if [ "${FETCH_MOONSHINE:-1}" = "1" ]; then
+  MOON_DIR="$OUT_DIR/asr/sherpa-onnx-moonshine-tiny-en-int8"
+  if [ ! -d "$MOON_DIR" ]; then
+    echo "Downloading sherpa-onnx-moonshine-tiny-en-int8"
+    curl "${curl_args[@]}" -o "$OUT_DIR/asr/moonshine.tar.bz2" \
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
+    tar -xjf "$OUT_DIR/asr/moonshine.tar.bz2" -C "$OUT_DIR/asr"
+    rm -f "$OUT_DIR/asr/moonshine.tar.bz2"
+  fi
 fi
 
 # --- sherpa-onnx SenseVoice (M2 app ASR: zh/en/ja/ko/yue, language auto) -----
-# The archive is ~1.0 GB because it carries both model.onnx (fp32, 937 MB) and
-# model.int8.onnx (239 MB). The app always loads model.int8.onnx.
+# The archive is ~1.0 GB because it carries both model.onnx (fp32, ~937 MB) and
+# model.int8.onnx (~239 MB). The app only ever loads model.int8.onnx, so keep
+# just that plus tokens.txt in a flat `asr/sensevoice/` folder (the layout the
+# release zip uses) and throw the rest away instead of shipping dead weight.
 SENSE_DIR="$OUT_DIR/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
-if [ ! -d "$SENSE_DIR" ]; then
-  echo "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
-  curl "${curl_args[@]}" --max-time 3600 -o "$OUT_DIR/asr/sense-voice.tar.bz2" \
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
-  tar -xjf "$OUT_DIR/asr/sense-voice.tar.bz2" -C "$OUT_DIR/asr"
-  rm -f "$OUT_DIR/asr/sense-voice.tar.bz2"
+SENSE_FLAT="$OUT_DIR/asr/sensevoice"
+if [ ! -s "$SENSE_FLAT/model.int8.onnx" ] || [ ! -s "$SENSE_FLAT/tokens.txt" ]; then
+  if [ ! -d "$SENSE_DIR" ]; then
+    echo "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
+    curl "${curl_args[@]}" --max-time 3600 -o "$OUT_DIR/asr/sense-voice.tar.bz2" \
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
+    tar -xjf "$OUT_DIR/asr/sense-voice.tar.bz2" -C "$OUT_DIR/asr"
+    rm -f "$OUT_DIR/asr/sense-voice.tar.bz2"
+  fi
+  mkdir -p "$SENSE_FLAT"
+  cp -f "$SENSE_DIR/model.int8.onnx" "$SENSE_FLAT/model.int8.onnx"
+  cp -f "$SENSE_DIR/tokens.txt" "$SENSE_FLAT/tokens.txt"
+  # Drop the fp32 model and the archive folder: ~760 MB + a duplicate int8 copy.
+  rm -rf "$SENSE_DIR"
 fi
 
-echo "Models ready under $OUT_DIR"
+# --- Size report (the release job logs this) --------------------------------
+echo "SenseVoice (int8 only):"
+ls -lh "$SENSE_FLAT/model.int8.onnx" "$SENSE_FLAT/tokens.txt"
+du -sh "$OUT_DIR" "$OUT_DIR/bergamot" "$OUT_DIR/asr"

@@ -55,7 +55,14 @@ public static class NativeDlls
         var configured = Environment.GetEnvironmentVariable("UT_BERGAMOT_DLL");
         if (!string.IsNullOrWhiteSpace(configured)) yield return configured;
 
-        yield return Path.Combine(AppContext.BaseDirectory, BergamotDll);
+        // Released bundle: the exe and the DLL sit in the same folder. Resolve
+        // through ProcessPath so a PublishSingleFile build (whose native
+        // libraries are self-extracted to a temp dir) still finds its sibling.
+        var exeDir = AppPaths.ExeDirectory;
+        yield return Path.Combine(exeDir, BergamotDll);
+        if (!string.Equals(exeDir, AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase))
+            yield return Path.Combine(AppContext.BaseDirectory, BergamotDll);
+
         yield return Path.Combine(Environment.CurrentDirectory, BergamotDll);
         yield return Path.Combine(Environment.CurrentDirectory, "native", "build", "Release", BergamotDll);
         yield return Path.Combine(Environment.CurrentDirectory, "native", "build", BergamotDll);
