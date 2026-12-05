@@ -15,6 +15,9 @@ public sealed record AppOptions(string ModelsRoot)
 
     public string ZhEnConfig => Path.Combine(BergamotDir, "config.zhen.yml");
 
+    /// <summary>The other direction, so the dedicated Chinese English pair really is two-way.</summary>
+    public string EnZhConfig => Path.Combine(BergamotDir, "config.enzh.yml");
+
     /// <summary>
     /// <c>UNIVERSAL_TRANSLATOR_MODELS</c> wins; otherwise <c>models/</c> next to the
     /// executable, then <c>models/</c> in the working directory (the repo-root layout).

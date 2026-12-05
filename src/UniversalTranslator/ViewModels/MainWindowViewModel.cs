@@ -3,29 +3,54 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using UniversalTranslator.Audio;
 using UniversalTranslator.Core;
+using UniversalTranslator.Storage;
 using UniversalTranslator.Translation;
 
 namespace UniversalTranslator.ViewModels;
 
 /// <summary>
-/// Drives the single window: hold a recording, run it through the pipeline on a
-/// worker thread, append the turn. No VAD, no ruby, no continuous mode (M3).
+/// Drives the single window: hold the button to record, run the clip through
+/// the pipeline on a worker thread, append the turn. The hold bar drains on
+/// <see cref="HoldFraction"/>; the long-press sheet re-reads one turn or pins
+/// the Chinese English pair; settings and first-run state persist.
 /// </summary>
 public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
+    /// <summary>How long the hold bar takes to drain, and the longest one hold can record.</summary>
+    public const int MaxHoldMilliseconds = 20_000;
+
     private readonly AppOptions _options;
+    private readonly AppSettingsStore? _store;
+    private readonly Func<long> _clock;
     private readonly MicRecorder _recorder = new();
+    private readonly LanguageOption[] _sheetLanguages = LanguageOption.All.ToArray();
 
     private TranslationPipeline? _pipeline;
+    private UserSettings _settings;
     private string _status;
     private bool _isRecording;
     private bool _isBusy;
     private bool _disposed;
+    private long _holdStarted;
+    private double _holdFraction = 1;
 
-    public MainWindowViewModel(AppOptions options)
+    private TurnViewModel? _sheetTurn;
+    private bool _isSheetOpen;
+    private LanguageOption? _selectedSheetLanguage;
+
+    public MainWindowViewModel(
+        AppOptions options,
+        UserSettings? settings = null,
+        AppSettingsStore? store = null,
+        Func<long>? clock = null)
     {
         _options = options;
-        _status = MissingModelHint() ?? "Ready. Press Record, speak, then press Stop.";
+        _store = store;
+        _settings = settings ?? UserSettings.FirstRun;
+        _clock = clock ?? (() => Environment.TickCount64);
+        _status = MissingModelHint() ?? "Ready. Hold the button and speak.";
+
+        SheetLanguages = _sheetLanguages;
     }
 
     public ObservableCollection<TurnViewModel> Turns { get; } = new();
@@ -44,6 +69,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             if (!SetField(ref _isRecording, value)) return;
             OnPropertyChanged(nameof(RecordButtonText));
             OnPropertyChanged(nameof(CanRecord));
+            OnPropertyChanged(nameof(HoldVisible));
         }
     }
 
@@ -58,34 +84,105 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string RecordButtonText => IsRecording ? "Stop" : IsBusy ? "Working…" : "Record";
+    public string RecordButtonText =>
+        IsRecording ? "Listening - release to stop" : IsBusy ? "Working..." : "Hold to talk";
 
     public bool CanRecord => !IsBusy;
 
-    /// <summary>Record/stop toggle, called from the button.</summary>
-    public async Task ToggleRecordingAsync()
+    /// <summary>1 at the start of the hold, 0 when it runs out (see HoldBarTiming).</summary>
+    public double HoldFraction
     {
-        if (_disposed || IsBusy) return;
-        if (IsRecording) await StopAndProcessAsync();
-        else StartRecording();
+        get => _holdFraction;
+        private set => SetField(ref _holdFraction, value);
     }
 
-    private void StartRecording()
+    public bool HoldVisible => IsRecording;
+
+    // ---- settings and first run -------------------------------------------------
+
+    public UserSettings Settings
     {
+        get => _settings;
+        private set
+        {
+            if (!SetField(ref _settings, value)) return;
+            OnPropertyChanged(nameof(PairLabel));
+            OnPropertyChanged(nameof(EngineLabel));
+            OnPropertyChanged(nameof(SettingsSummary));
+            OnPropertyChanged(nameof(IsOnboardingVisible));
+        }
+    }
+
+    public ConversationSettings Conversation => Settings.Conversation;
+
+    public string PairLabel => Settings.Conversation.Pair.Label;
+
+    public string EngineLabel => EngineOption.LabelFor(Settings.Conversation.Engine);
+
+    public string SettingsSummary => $"{PairLabel} - {EngineLabel}";
+
+    public bool IsOnboardingVisible => !Settings.Onboarded;
+
+    public IReadOnlyList<LanguagePair> Pairs => LanguagePairs.All;
+
+    public void ApplySettings(ConversationSettings conversation)
+    {
+        Settings = Settings with { Conversation = conversation };
+        Persist();
+        Status = $"Settings saved: {SettingsSummary}.";
+    }
+
+    /// <summary>Leaves the first-run view, keeping the pair the reader picked.</summary>
+    public void CompleteOnboarding(string pairId)
+    {
+        Settings = Settings with
+        {
+            Onboarded = true,
+            Conversation = Settings.Conversation.With(pairId: pairId),
+        };
+        Persist();
+        Status = "Ready. Hold the button and speak, then release when the sentence is done.";
+    }
+
+    private void Persist() => _store?.Save(Settings);
+
+    // ---- hold to talk -----------------------------------------------------------
+
+    public void BeginHold()
+    {
+        if (_disposed || IsBusy || IsRecording) return;
+
         try
         {
             _recorder.Start();
-            IsRecording = true;
-            Status = "Recording… press Stop when you finish the sentence.";
         }
         catch (Exception ex)
         {
             Status = "Microphone unavailable: " + ex.Message;
+            return;
         }
+
+        IsRecording = true;
+        _holdStarted = _clock();
+        HoldFraction = 1;
+        Status = "Listening. Release the button when you finish the sentence.";
     }
 
-    private async Task StopAndProcessAsync()
+    /// <summary>Called by the view's timer; false when the hold has drained and should stop.</summary>
+    public bool TickHold()
     {
+        if (!IsRecording) return false;
+        HoldFraction = HoldBarTiming.Fraction(_holdStarted, MaxHoldMilliseconds, _clock());
+        return !HoldBarTiming.Finished(_holdStarted, MaxHoldMilliseconds, _clock());
+    }
+
+    public async Task EndHoldAsync()
+    {
+        if (!IsRecording) return;
+
+        IsRecording = false;
+        HoldFraction = 0;
+
         float[] samples;
         try
         {
@@ -93,26 +190,29 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex)
         {
-            IsRecording = false;
             Status = "Could not stop the recorder: " + ex.Message;
             return;
         }
 
-        IsRecording = false;
-
         if (samples.Length < MicRecorder.SampleRate / 2)
         {
-            Status = "That clip was too short — record at least half a second.";
+            Status = "That clip was too short - hold the button and speak a full sentence.";
             return;
         }
 
+        await ProcessAsync(samples);
+    }
+
+    private async Task ProcessAsync(float[] samples)
+    {
         IsBusy = true;
-        Status = "Transcribing…";
+        Status = "Transcribing...";
         try
         {
             var pipeline = _pipeline ??= new TranslationPipeline(_options);
-            var turn = await Task.Run(() => pipeline.Process(samples));
-            Turns.Add(ToViewModel(turn));
+            var settings = Settings.Conversation;
+            var turn = await Task.Run(() => pipeline.Process(samples, settings));
+            Turns.Add(new TurnViewModel(turn, samples));
             Status = turn.Note ?? "Done.";
         }
         catch (FileNotFoundException ex)
@@ -129,14 +229,114 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private static TurnViewModel ToViewModel(TurnResult turn)
+    // ---- long-press sheet -------------------------------------------------------
+
+    public bool IsSheetOpen
     {
-        var language = turn.Language is null ? "Unknown" : LanguageTags.DisplayName(turn.Language);
-        var meta = turn.Note is null
-            ? $"{language} · {turn.Engine}"
-            : $"{language} · {turn.Engine} · {turn.Note}";
-        return new TurnViewModel(turn.Source, turn.Translation, meta);
+        get => _isSheetOpen;
+        private set => SetField(ref _isSheetOpen, value);
     }
+
+    public string SheetSource => _sheetTurn?.Source ?? string.Empty;
+
+    public string SheetHeard => _sheetTurn is null ? string.Empty : "Heard as " + _sheetTurn.HeardLabel;
+
+    public IReadOnlyList<LanguageOption> SheetLanguages { get; }
+
+    public LanguageOption? SelectedSheetLanguage
+    {
+        get => _selectedSheetLanguage;
+        set => SetField(ref _selectedSheetLanguage, value);
+    }
+
+    /// <summary>Only Chinese can pin the offline pair in this build.</summary>
+    public bool SheetCanPin => _sheetTurn?.Language is "zh" or "yue";
+
+    public string SheetPinNote => SheetCanPin
+        ? "From here on, both directions between Chinese and English, instead of anything into English."
+        : "Pinning a pair is available for Chinese in this build.";
+
+    public string SheetPinLabel => "Keep this conversation in Chinese and English";
+
+    public void OpenTurnSheet(TurnViewModel turn)
+    {
+        _sheetTurn = turn;
+        SelectedSheetLanguage = LanguageOption.For(turn.Language);
+        OnPropertyChanged(nameof(SheetSource));
+        OnPropertyChanged(nameof(SheetHeard));
+        OnPropertyChanged(nameof(SheetCanPin));
+        OnPropertyChanged(nameof(SheetPinNote));
+        OnPropertyChanged(nameof(SheetPinLabel));
+        IsSheetOpen = true;
+    }
+
+    public void CloseTurnSheet()
+    {
+        IsSheetOpen = false;
+        _sheetTurn = null;
+    }
+
+    /// <summary>
+    /// "It was another language": reuse the turn's audio, force the reader's
+    /// language, and translate again. Best effort: without the stored clip
+    /// there is nothing to re-read.
+    /// </summary>
+    public async Task ReReadAsync()
+    {
+        var turn = _sheetTurn;
+        var choice = SelectedSheetLanguage;
+        CloseTurnSheet();
+        if (turn is null || choice is null) return;
+
+        if (turn.Samples is null || turn.Samples.Length == 0)
+        {
+            Status = "That line's audio is no longer available, so it cannot be read again.";
+            return;
+        }
+
+        IsBusy = true;
+        Status = $"Reading the line again as {choice.Label}...";
+        try
+        {
+            var pipeline = _pipeline ??= new TranslationPipeline(_options);
+            var settings = Settings.Conversation;
+            var samples = turn.Samples;
+            var result = await Task.Run(() => pipeline.Process(samples, settings, choice.Code));
+            turn.Update(result);
+            Status = result.Note ?? $"Re-read as {choice.Label}.";
+        }
+        catch (FileNotFoundException ex)
+        {
+            Status = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Status = "Could not re-read that line: " + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>"Keep this conversation in X and English": pin the pair for what follows.</summary>
+    public void PinPair()
+    {
+        var turn = _sheetTurn;
+        CloseTurnSheet();
+        if (turn is null) return;
+
+        if (!SheetCanPinFor(turn))
+        {
+            Status = "Pinning is only available for Chinese in this build.";
+            return;
+        }
+
+        ApplySettings(Settings.Conversation.With(pairId: LanguagePairs.ChineseEnglishId));
+        Status = "Keeping this conversation in Chinese and English.";
+    }
+
+    private static bool SheetCanPinFor(TurnViewModel turn) => turn.Language is "zh" or "yue";
 
     /// <summary>Startup message when the ASR model has not been fetched yet.</summary>
     private string? MissingModelHint()
@@ -165,4 +365,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _recorder.Dispose();
         _pipeline?.Dispose();
     }
+}
+
+/// <summary>The engine toggle offers Auto and Bergamot only; ML Kit was dropped on Windows.</summary>
+public sealed record EngineOption(TranslationEngine Engine, string Label)
+{
+    public static IReadOnlyList<EngineOption> All { get; } = new[]
+    {
+        new EngineOption(TranslationEngine.Auto, "Auto (offline first)"),
+        new EngineOption(TranslationEngine.Bergamot, "Bergamot (Chinese and English only)"),
+    };
+
+    public static string LabelFor(TranslationEngine engine) =>
+        All.FirstOrDefault(o => o.Engine == engine)?.Label ?? "Auto (offline first)";
 }

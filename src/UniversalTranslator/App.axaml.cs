@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using UniversalTranslator.Storage;
 using UniversalTranslator.ViewModels;
 using UniversalTranslator.Views;
 
@@ -18,7 +19,8 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var viewModel = new MainWindowViewModel(AppOptions.FromEnvironment());
+            var store = new AppSettingsStore();
+            var viewModel = new MainWindowViewModel(AppOptions.FromEnvironment(), store.Load(), store);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.ShutdownRequested += (_, _) => viewModel.Dispose();
         }

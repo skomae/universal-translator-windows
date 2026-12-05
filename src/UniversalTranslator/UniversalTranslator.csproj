@@ -27,4 +27,9 @@
     <ProjectReference Include="..\Core\Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- One reading per Han character for the ruby line; see Asr/PinyinCatalog.cs. -->
+    <EmbeddedResource Include="Assets\pinyin.txt" />
+  </ItemGroup>
+
 </Project>

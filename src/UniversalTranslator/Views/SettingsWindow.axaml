@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalTranslator.Views.SettingsWindow"
+        x:CompileBindings="False"
+        Title="Settings"
+        Width="520" Height="430"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="#12141A">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#C8D0DB" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.meta">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#8A94A2" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+
+  <StackPanel Margin="24" Spacing="10">
+    <TextBlock Classes="heading" Text="Settings" />
+
+    <TextBlock Classes="label" Text="Translation engine" Margin="0,10,0,0" />
+    <TextBlock Classes="meta" Text="ML Kit was dropped on Windows. Auto uses the offline engine whenever it can." />
+    <ComboBox x:Name="EngineBox" HorizontalAlignment="Stretch">
+      <ComboBox.ItemTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Classes="label" Text="Language pair" Margin="0,10,0,0" />
+    <ComboBox x:Name="PairBox" HorizontalAlignment="Stretch" SelectionChanged="OnPairChanged">
+      <ComboBox.ItemTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <TextBlock x:Name="PairDetail" Classes="meta" TextWrapping="Wrap" />
+    <TextBlock Classes="meta"
+               Text="Chinese and English is the only pair Bergamot translates offline. Everything else needs a network engine, which this build does not have." />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,18,0,0">
+      <Button Content="Cancel" Click="OnCancel" Width="96" Height="36" CornerRadius="6" />
+      <Button Content="Save" Click="OnSave" Width="96" Height="36" CornerRadius="6"
+              Background="#2D6CDF" Foreground="#FFFFFF" />
+    </StackPanel>
+  </StackPanel>
+</Window>

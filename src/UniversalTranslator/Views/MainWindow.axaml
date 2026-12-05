@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:UniversalTranslator.ViewModels"
+        xmlns:controls="using:UniversalTranslator.Controls"
         x:Class="UniversalTranslator.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Universal Translator"
-        Width="720" Height="600"
-        MinWidth="480" MinHeight="380"
+        Width="760" Height="680"
+        MinWidth="480" MinHeight="420"
         Background="#12141A">
 
   <Window.Styles>
@@ -13,14 +14,16 @@
       <Setter Property="FontSize" Value="22" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.status">
       <Setter Property="Foreground" Value="#9AA4B2" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style Selector="TextBlock.source">
-      <Setter Property="FontSize" Value="20" />
-      <Setter Property="Foreground" Value="#F2F4F8" />
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#C8D0DB" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.translation">
@@ -39,46 +42,155 @@
       <Setter Property="Padding" Value="14,12" />
       <Setter Property="Margin" Value="0,0,0,12" />
     </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#2D6CDF" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
   </Window.Styles>
 
-  <DockPanel Margin="20">
+  <Grid>
+    <DockPanel Margin="20">
 
-    <StackPanel DockPanel.Dock="Top" Spacing="6">
-      <TextBlock Classes="heading" Text="Universal Translator" />
-      <TextBlock Classes="status" Text="{Binding Status}" />
-    </StackPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="heading" Text="Universal Translator" />
+          <TextBlock Classes="status" Text="{Binding Status}" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Content="Settings"
+                Click="OnSettingsClick"
+                VerticalAlignment="Top"
+                Margin="12,0,0,0"
+                CornerRadius="6" />
+      </Grid>
 
-    <Button DockPanel.Dock="Bottom"
-            Content="{Binding RecordButtonText}"
-            Click="OnRecordClick"
-            IsEnabled="{Binding CanRecord}"
-            Height="48"
-            Margin="0,16,0,0"
-            HorizontalAlignment="Stretch"
-            HorizontalContentAlignment="Center"
-            FontSize="16"
-            CornerRadius="8"
-            Background="#2D6CDF"
-            Foreground="#FFFFFF" />
+      <TextBlock DockPanel.Dock="Top"
+                 Classes="meta"
+                 Margin="0,4,0,0"
+                 Text="Right-click or hold a line to re-read it, or pin the pair." />
 
-    <ScrollViewer x:Name="TranscriptScroll"
-                  Margin="0,16,0,0"
-                  VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Turns}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:TurnViewModel">
-            <Border Classes="turn">
-              <StackPanel Spacing="6">
-                <TextBlock Classes="source" Text="{Binding Source}" />
-                <TextBlock Classes="translation" Text="{Binding Translation}"
-                           IsVisible="{Binding HasTranslation}" />
-                <TextBlock Classes="meta" Text="{Binding Meta}" />
-              </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,14,0,0">
+        <controls:HoldBar Fraction="{Binding HoldFraction}"
+                          IsVisible="{Binding HoldVisible}"
+                          BarHeight="4" />
+        <Button Content="{Binding RecordButtonText}"
+                PointerPressed="OnRecordPressed"
+                PointerReleased="OnRecordReleased"
+                PointerCaptureLost="OnRecordCaptureLost"
+                IsEnabled="{Binding CanRecord}"
+                Height="52"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                FontSize="16"
+                CornerRadius="8"
+                Background="#2D6CDF"
+                Foreground="#FFFFFF" />
+      </StackPanel>
 
-  </DockPanel>
+      <ScrollViewer x:Name="TranscriptScroll"
+                    Margin="0,14,0,0"
+                    VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding Turns}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TurnViewModel">
+              <Border Classes="turn"
+                      PointerPressed="OnTurnPressed"
+                      PointerReleased="OnTurnReleased">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="7" Grid.Column="0">
+                    <controls:RubyText Text="{Binding Source}"
+                                       PerCharacterReading="{Binding Reading}"
+                                       BaseFontSize="22"
+                                       Foreground="#F2F4F8"
+                                       PinyinForeground="#A9B4C2" />
+                    <TextBlock Classes="translation"
+                               Text="{Binding Translation}"
+                               IsVisible="{Binding HasTranslation}" />
+                    <TextBlock Classes="meta" Text="{Binding Meta}" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Content="..."
+                          Click="OnTurnMenuClick"
+                          VerticalAlignment="Top"
+                          Margin="8,0,0,0"
+                          Padding="8,2"
+                          CornerRadius="6"
+                          ToolTip.Tip="Re-read this line or pin the pair" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+    </DockPanel>
+
+    <!-- Long-press sheet: the same two answers as the Android HearingSheet. -->
+    <Border IsVisible="{Binding IsSheetOpen}"
+            Background="#B3000000"
+            PointerPressed="OnSheetBackgroundPressed"
+            VerticalAlignment="Stretch"
+            HorizontalAlignment="Stretch">
+      <Border Background="#1B1F27"
+              CornerRadius="12,12,0,0"
+              BorderBrush="#2B3140"
+              BorderThickness="0,1,0,0"
+              Padding="24"
+              VerticalAlignment="Bottom">
+        <StackPanel Spacing="10" MaxWidth="600">
+          <TextBlock Classes="heading" FontSize="18" Text="{Binding SheetHeard}" />
+          <TextBlock Classes="status" Text="{Binding SheetSource}" MaxHeight="90" MaxLines="3" TextTrimming="CharacterEllipsis" />
+
+          <TextBlock Classes="label" Text="It was another language" Margin="0,8,0,0" />
+          <TextBlock Classes="meta"
+                     Text="Read this line again in the language you choose, and translate it again." />
+          <ComboBox ItemsSource="{Binding SheetLanguages}"
+                    SelectedItem="{Binding SelectedSheetLanguage, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LanguageOption">
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Content="Read it again" Click="OnReReadClick" Classes="primary" Height="40" />
+
+          <TextBlock Classes="label" Text="{Binding SheetPinLabel}" IsVisible="{Binding SheetCanPin}" Margin="0,8,0,0" />
+          <TextBlock Classes="meta" Text="{Binding SheetPinNote}" />
+          <Button Content="Keep this pair" Click="OnPinClick" IsVisible="{Binding SheetCanPin}" Height="40" />
+
+          <Button Content="Close" Click="OnCloseSheetClick" HorizontalAlignment="Stretch" Height="36" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- First run: what the app does, which pair, and where the microphone is. -->
+    <Border IsVisible="{Binding IsOnboardingVisible}" Background="#12141A">
+      <ScrollViewer>
+        <StackPanel MaxWidth="540" Spacing="12" VerticalAlignment="Center" Margin="28">
+          <TextBlock Classes="heading" FontSize="30" Text="Universal Translator" />
+          <TextBlock Classes="status"
+                     Text="Speak into the microphone. Each line keeps what was said, with pinyin over the Chinese, and the English under it." />
+          <TextBlock Classes="label" Text="How will you translate?" Margin="0,8,0,0" />
+          <RadioButton x:Name="OnboardZhEn"
+                       GroupName="pair"
+                       IsChecked="True"
+                       Content="Chinese and English - both directions, fully offline" />
+          <RadioButton x:Name="OnboardAny"
+                       GroupName="pair"
+                       Content="Every language into English - other languages need a network engine" />
+          <Button Content="Start translating"
+                  Click="OnOnboardingStart"
+                  Classes="primary"
+                  Height="48"
+                  Margin="0,8,0,0" />
+          <TextBlock Classes="meta"
+                     Text="Hold the button under the transcript to talk and release when the sentence is done. Speech recognition and Chinese translation stay on this PC." />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
 </Window>

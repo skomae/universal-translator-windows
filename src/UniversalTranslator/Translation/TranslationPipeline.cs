@@ -12,8 +12,10 @@ public sealed record TurnResult(
     string? Note = null);
 
 /// <summary>
-/// record → transcribe (SenseVoice) → translate to English (Bergamot) → turn.
+/// record → transcribe (SenseVoice) → translate (Bergamot) → turn.
 /// Synchronous on purpose: the view model runs it on a worker thread.
+/// The language pair and engine come from <see cref="ConversationSettings"/>;
+/// a re-read can force the recognised language to redo one turn.
 /// </summary>
 public sealed class TranslationPipeline : IDisposable
 {
@@ -24,8 +26,20 @@ public sealed class TranslationPipeline : IDisposable
 
     public TranslationPipeline(AppOptions options) => _options = options;
 
-    public TurnResult Process(float[] samples)
+    public TurnResult Process(float[] samples) =>
+        Process(samples, ConversationSettings.Default, languageOverride: null);
+
+    /// <summary>
+    /// <paramref name="languageOverride"/> is the long-press "it was another
+    /// language" path: keep the audio, take the reader's language instead of the
+    /// model's tag, and translate again.
+    /// </summary>
+    public TurnResult Process(
+        float[] samples,
+        ConversationSettings settings,
+        string? languageOverride = null)
     {
+        settings ??= ConversationSettings.Default;
         var asr = EnsureRecognizer().Transcribe(samples);
         if (string.IsNullOrWhiteSpace(asr.Text))
         {
@@ -35,30 +49,34 @@ public sealed class TranslationPipeline : IDisposable
         // The model's own tag wins when the binding surfaces one; otherwise the
         // script guess stands in for it (see ScriptLanguageHint). Han without kana
         // is treated as Chinese either way.
-        var language = LanguageTags.Decide(asr.Language, ScriptLanguageHint.Guess(asr.Text), asr.Text);
+        var language = languageOverride
+            ?? LanguageTags.Decide(asr.Language, ScriptLanguageHint.Guess(asr.Text), asr.Text);
         if (language is null)
         {
             return new TurnResult(asr.Text, null, null, "SenseVoice", "Could not determine the spoken language.");
         }
 
-        if (LanguageTags.IsEnglish(language))
+        var target = settings.Pair.To;
+
+        if (string.Equals(language, target, StringComparison.Ordinal)
+            || (LanguageTags.IsEnglish(language) && LanguageTags.IsEnglish(target)))
         {
             return new TurnResult(asr.Text, null, language, "SenseVoice");
         }
 
-        // Bergamot only carries zh↔en; yue is normalised to zh inside the resolver.
-        if (EngineResolver.ResolveEngine(language, "en", TranslationEngine.Auto, bergamotAvailable: true)
-            != TranslationEngine.Auto)
+        var resolved = EngineResolver.ResolveEngine(
+            language, target, settings.Engine, bergamotAvailable: true);
+        if (resolved == TranslationEngine.MlKit)
         {
-            var name = LanguageTags.DisplayName(language);
-            return new TurnResult(asr.Text, null, language, "SenseVoice",
-                $"No offline {name} → English engine in M2 (Bergamot covers zh↔en only).");
+            return new TurnResult(asr.Text, null, language, "SenseVoice", MlKitNote(settings, language, target));
         }
 
         var translator = EnsureTranslator();
         try
         {
-            var translation = translator.TranslateZhToEn(asr.Text).Trim();
+            var translation = LanguageTags.IsEnglish(language)
+                ? translator.TranslateEnToZh(asr.Text).Trim()
+                : translator.TranslateZhToEn(asr.Text).Trim();
             return new TurnResult(asr.Text, translation, language, "SenseVoice + Bergamot");
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
@@ -72,11 +90,23 @@ public sealed class TranslationPipeline : IDisposable
         }
     }
 
+    private static string MlKitNote(ConversationSettings settings, string language, string target)
+    {
+        if (settings.Engine == TranslationEngine.MlKit)
+        {
+            return "ML Kit is not available on Windows. Choose Auto or Bergamot in settings.";
+        }
+
+        var from = LanguageTags.DisplayName(language);
+        var to = LanguageTags.DisplayName(target);
+        return $"No offline {from} to {to} engine in this build (Bergamot covers Chinese and English only).";
+    }
+
     private SenseVoiceRecognizer EnsureRecognizer() =>
         _recognizer ??= new SenseVoiceRecognizer(_options.AsrModelDir);
 
     private BergamotTranslator EnsureTranslator() =>
-        _translator ??= new BergamotTranslator(_options.ZhEnConfig);
+        _translator ??= new BergamotTranslator(_options.ZhEnConfig, _options.EnZhConfig);
 
     public void Dispose()
     {

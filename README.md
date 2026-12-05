@@ -47,7 +47,7 @@ Kotlin's `Character.UnicodeScript` has no .NET equivalent, so `Core/UnicodeScrip
 spells out the ranges for the scripts the logic asks about.
 
 ```sh
-dotnet test src/Tests/Tests.csproj    # 84 tests (79 core + 5 the app's tag parser)
+dotnet test src/Tests/Tests.csproj    # 119 tests (core + app tag parser + M3 layout/timing/settings/pinyin)
 ```
 
 CI: `.github/workflows/core-tests.yml` runs the suite on `ubuntu-latest`.
@@ -71,9 +71,11 @@ CI: `.github/workflows/core-tests.yml` runs the suite on `ubuntu-latest`.
   han→zh, latin→en) and feeds it to `Core.LanguageTags.Decide` as the
   `textGuess` argument.
 - **Translation:** P/Invoke of `bergamot_translator.dll` (`translate`,
-  `translate_shutdown`, same marshalling as `src/NativeSmoke`) → `config.zhen.yml`,
-  and only when `Core.EngineResolver.IsZhEnPair(lang, "en")`. English turns are
-  shown untranslated; ja/ko say so in the meta line.
+  `translate_shutdown`, same marshalling as `src/NativeSmoke`) → `config.zhen.yml`
+  for Chinese→English and `config.enzh.yml` for English→Chinese, and only when
+  `Core.EngineResolver.IsZhEnPair` covers the pair. English turns in an
+  "everything into English" conversation are shown untranslated; ja/ko say so in
+  the meta line.
 - **Not in M2:** pinyin ruby, VAD/continuous mode, hold bar, long-press (M3).
 
 ```sh
@@ -86,6 +88,43 @@ At run time the app expects `models/{asr,bergamot}` (override with
 `UNIVERSAL_TRANSLATOR_MODELS`) and `bergamot_translator.dll` next to the
 executable, in the repo root, under `native/build/`, or at `UT_BERGAMOT_DLL`.
 `app-build.yml` only compiles the solution — no mic, no models, no DLL in CI.
+
+## Transcript UI (M3)
+
+The transcript is the only view; each turn is a source line with pinyin ruby,
+its translation and a meta line.
+
+- **Ruby, without a ruby primitive:** `Controls/RubyText.cs` calls
+  `Core.PinyinRuby.Rows(text, pinyin, perCharacter)` and lays each piece out as
+  an unbreakable column. `Core.RubyLayout.Flow` wraps the columns into lines.
+  Each column is two `FormattedText` draws: the syllable (0.55x size, centred)
+  in a band above the character (1.0x size). Columns without a syllable keep the
+  band, so Latin words stay level with the Han. `PinyinRuby.Usable()` decides
+  between ruby and a wrapped plain-text fallback (English turns).
+- **Pinyin source:** Windows has no ML Kit romanizer, so `Assets/pinyin.txt`
+  ships one common reading for the 8105 characters of mozillazg/pinyin-data
+  (MIT), loaded once by `Asr/PinyinCatalog.cs`. Only Chinese turns ask for
+  per-character readings; other scripts keep their own characters.
+- **Hold bar:** press and hold the button to talk (20 s cap). `HoldBar` drains
+  left to right with the fraction from `Core.HoldBarTiming`, polled by a 40 ms
+  `DispatcherTimer`; releasing stops and processes, running out stops by itself.
+- **Long-press sheet:** right-click or hold a line (550 ms) opens the Android
+  `HearingSheet` answers — "It was another language" (pick a language and
+  re-read that turn's stored audio through the pipeline with a forced language)
+  and "Keep this conversation in Chinese and English" (pins the zh↔en pair).
+  The re-read path is best effort: the turn's samples live only for the session.
+- **Settings:** `Views/SettingsWindow.axaml` offers Auto / Bergamot only (ML Kit
+  was dropped) and the pair list led by the dedicated Chinese English choice;
+  `Core.ConversationSettings` + `Core.EngineResolver` decide each turn. Settings
+  and the first-run flag persist as JSON under LocalApplicationData.
+- **Onboarding:** a first-run overlay explains the app, picks the pair and
+  points at the microphone; no network, no download, no listening until Start.
+
+The UI is verified with a scratch Avalonia.Headless probe (not committed): it
+renders a Chinese turn in the real window, asserts every pinyin box sits above
+and centred on its Han character, checks the same after wrapping at a narrow
+width, samples the hold bar's half-drained pixels, and captures the transcript,
+sheet, settings and onboarding frames.
 
 ## Model config
 
