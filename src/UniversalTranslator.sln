@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "Core\Core.csproj", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "Tests\Tests.csproj", "{4C5A4253-D392-4DEE-8E77-C19DC7CB3BBB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UniversalTranslator", "UniversalTranslator\UniversalTranslator.csproj", "{3F126650-2A0C-485C-BD27-34C341780044}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{4C5A4253-D392-4DEE-8E77-C19DC7CB3BBB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4C5A4253-D392-4DEE-8E77-C19DC7CB3BBB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4C5A4253-D392-4DEE-8E77-C19DC7CB3BBB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3F126650-2A0C-485C-BD27-34C341780044}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3F126650-2A0C-485C-BD27-34C341780044}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3F126650-2A0C-485C-BD27-34C341780044}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3F126650-2A0C-485C-BD27-34C341780044}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

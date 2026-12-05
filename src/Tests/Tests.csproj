@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
+    <!-- For the M2 SenseVoice tag parsing; the app assembly is referenced, not launched. -->
+    <ProjectReference Include="..\UniversalTranslator\UniversalTranslator.csproj" />
   </ItemGroup>
 
 </Project>

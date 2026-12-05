@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:UniversalTranslator.ViewModels"
+        x:Class="UniversalTranslator.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Universal Translator"
+        Width="720" Height="600"
+        MinWidth="480" MinHeight="380"
+        Background="#12141A">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="TextBlock.status">
+      <Setter Property="Foreground" Value="#9AA4B2" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.source">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="Foreground" Value="#F2F4F8" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.translation">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Foreground" Value="#7FB3FF" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.meta">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#6B7482" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.turn">
+      <Setter Property="Background" Value="#1B1F27" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="20">
+
+    <StackPanel DockPanel.Dock="Top" Spacing="6">
+      <TextBlock Classes="heading" Text="Universal Translator" />
+      <TextBlock Classes="status" Text="{Binding Status}" />
+    </StackPanel>
+
+    <Button DockPanel.Dock="Bottom"
+            Content="{Binding RecordButtonText}"
+            Click="OnRecordClick"
+            IsEnabled="{Binding CanRecord}"
+            Height="48"
+            Margin="0,16,0,0"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Center"
+            FontSize="16"
+            CornerRadius="8"
+            Background="#2D6CDF"
+            Foreground="#FFFFFF" />
+
+    <ScrollViewer x:Name="TranscriptScroll"
+                  Margin="0,16,0,0"
+                  VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Turns}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TurnViewModel">
+            <Border Classes="turn">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="source" Text="{Binding Source}" />
+                <TextBlock Classes="translation" Text="{Binding Translation}"
+                           IsVisible="{Binding HasTranslation}" />
+                <TextBlock Classes="meta" Text="{Binding Meta}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+  </DockPanel>
+</Window>

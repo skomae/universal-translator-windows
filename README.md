@@ -19,12 +19,13 @@ otherwise.
 
 ## Layout
 
-- `windows/native/` — CMake project + the thin DLL wrapper (`bergamot_translator.cpp`).
-  - `windows/native/bergamot-translator/` — git submodule (browsermt/bergamot-translator).
-- `windows/src/NativeSmoke/` — .NET 8 console smoke harness.
-- `windows/native/fetch_models.ps1` — downloads the zh⇄en Bergamot models (Mozilla
-  firefox-translations-models registry) and the sherpa-onnx ASR model at run
-  time. Model binaries are never committed.
+- `native/` — CMake project + the thin DLL wrapper (`bergamot_translator.cpp`).
+  - `native/bergamot-translator/` — git submodule (browsermt/bergamot-translator).
+- `src/NativeSmoke/` — .NET 8 console smoke harness.
+- `native/fetch_models.sh` (and `.ps1`) — downloads the zh⇄en Bergamot models
+  (Mozilla firefox-translations-models registry) and the sherpa-onnx ASR models
+  (Moonshine for the spike, SenseVoice for the app) at run time. Model binaries
+  are never committed.
 
 ## Pure-logic core (M1)
 
@@ -46,10 +47,45 @@ Kotlin's `Character.UnicodeScript` has no .NET equivalent, so `Core/UnicodeScrip
 spells out the ranges for the scripts the logic asks about.
 
 ```sh
-dotnet test src/Tests/Tests.csproj    # 79 tests
+dotnet test src/Tests/Tests.csproj    # 84 tests (79 core + 5 the app's tag parser)
 ```
 
 CI: `.github/workflows/core-tests.yml` runs the suite on `ubuntu-latest`.
+
+## Desktop app (M2)
+
+`src/UniversalTranslator` — one-window Avalonia app that goes end to end:
+**record → transcribe → translate → transcript**.
+
+- **Mic:** NAudio `WasapiCapture`, shared mode with WASAPI auto-convert to
+  16 kHz mono float; if a driver refuses that format it captures the mix format
+  and downmixes/resamples in managed code.
+- **ASR:** sherpa-onnx `OfflineRecognizer` with **SenseVoice**
+  `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` (`model.int8.onnx` +
+  `tokens.txt`, `ModelConfig.ModelType = "sense_voice"`,
+  `SenseVoice.Language = "auto"`, `UseInverseTextNormalization = 1`).
+  `Asr/SenseVoiceTags.cs` strips the `<|zh|><|NEUTRAL|><|Speech|>…` prefix if a
+  build ever leaves it in the text. sherpa-onnx 2.0.3 parses that tag into a
+  result field its .NET binding does not expose, so `Asr/ScriptLanguageHint.cs`
+  derives the same hint from the transcript's script (hangul→ko, kana→ja,
+  han→zh, latin→en) and feeds it to `Core.LanguageTags.Decide` as the
+  `textGuess` argument.
+- **Translation:** P/Invoke of `bergamot_translator.dll` (`translate`,
+  `translate_shutdown`, same marshalling as `src/NativeSmoke`) → `config.zhen.yml`,
+  and only when `Core.EngineResolver.IsZhEnPair(lang, "en")`. English turns are
+  shown untranslated; ja/ko say so in the meta line.
+- **Not in M2:** pinyin ruby, VAD/continuous mode, hold bar, long-press (M3).
+
+```sh
+~/.dotnet/dotnet build src/UniversalTranslator.sln -c Release
+bash native/fetch_models.sh models        # ~1.0 GB SenseVoice + ~300 MB Bergamot
+~/.dotnet/dotnet run --project src/UniversalTranslator    # from the repo root
+```
+
+At run time the app expects `models/{asr,bergamot}` (override with
+`UNIVERSAL_TRANSLATOR_MODELS`) and `bergamot_translator.dll` next to the
+executable, in the repo root, under `native/build/`, or at `UT_BERGAMOT_DLL`.
+`app-build.yml` only compiles the solution — no mic, no models, no DLL in CI.
 
 ## Model config
 

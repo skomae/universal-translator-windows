@@ -82,7 +82,7 @@ gemm-precision: int8shiftAlphaAll
 alignment: soft
 EOF
 
-# --- sherpa-onnx Moonshine tiny en int8 (small + fast for the spike) ---------
+# --- sherpa-onnx Moonshine tiny en int8 (small + fast for the M0 spike) ------
 MOON_DIR="$OUT_DIR/asr/sherpa-onnx-moonshine-tiny-en-int8"
 if [ ! -d "$MOON_DIR" ]; then
   echo "Downloading sherpa-onnx-moonshine-tiny-en-int8"
@@ -90,6 +90,18 @@ if [ ! -d "$MOON_DIR" ]; then
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
   tar -xjf "$OUT_DIR/asr/moonshine.tar.bz2" -C "$OUT_DIR/asr"
   rm -f "$OUT_DIR/asr/moonshine.tar.bz2"
+fi
+
+# --- sherpa-onnx SenseVoice (M2 app ASR: zh/en/ja/ko/yue, language auto) -----
+# The archive is ~1.0 GB because it carries both model.onnx (fp32, 937 MB) and
+# model.int8.onnx (239 MB). The app always loads model.int8.onnx.
+SENSE_DIR="$OUT_DIR/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+if [ ! -d "$SENSE_DIR" ]; then
+  echo "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
+  curl "${curl_args[@]}" --max-time 3600 -o "$OUT_DIR/asr/sense-voice.tar.bz2" \
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
+  tar -xjf "$OUT_DIR/asr/sense-voice.tar.bz2" -C "$OUT_DIR/asr"
+  rm -f "$OUT_DIR/asr/sense-voice.tar.bz2"
 fi
 
 echo "Models ready under $OUT_DIR"

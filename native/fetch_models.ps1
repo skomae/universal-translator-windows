@@ -112,4 +112,16 @@ if (-not (Test-Path (Join-Path $asrDir "sherpa-onnx-moonshine-tiny-en-int8"))) {
   Remove-Item $moonTar
 }
 
+# --- sherpa-onnx SenseVoice (M2 app ASR: zh/en/ja/ko/yue, language auto) -----
+# ~1.0 GB archive: model.onnx (fp32) + model.int8.onnx (239 MB) + tokens.txt.
+$senseDir = Join-Path $asrDir "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+if (-not (Test-Path $senseDir)) {
+  $senseTar = Join-Path $asrDir "sense-voice.tar.bz2"
+  Write-Host "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
+  curl.exe -sSL --connect-timeout 30 --max-time 3600 --retry 3 --retry-all-errors -o $senseTar "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
+  if ($LASTEXITCODE -ne 0) { throw "curl failed for sense-voice model" }
+  tar.exe -xjf $senseTar -C $asrDir
+  Remove-Item $senseTar
+}
+
 Write-Host "Models ready under $OutDir"
