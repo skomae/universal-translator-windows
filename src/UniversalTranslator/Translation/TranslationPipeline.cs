@@ -1,4 +1,5 @@
 using UniversalTranslator.Asr;
+using UniversalTranslator.Audio;
 using UniversalTranslator.Core;
 
 namespace UniversalTranslator.Translation;
@@ -46,14 +47,20 @@ public sealed class TranslationPipeline : IDisposable
             return new TurnResult(string.Empty, null, asr.Language, "SenseVoice", "No speech detected in that clip.");
         }
 
+        // Judge the transcript against the audio it came from before anything else
+        // reads it: a decoder loop or runaway tail is cut here so it is never
+        // translated, spoken, or saved as words the user never said.
+        var seconds = samples.Length / (double)MicRecorder.SampleRate;
+        var text = TranscriptGuard.Clean(asr.Text, seconds);
+
         // The model's own tag wins when the binding surfaces one; otherwise the
         // script guess stands in for it (see ScriptLanguageHint). Han without kana
         // is treated as Chinese either way.
         var language = languageOverride
-            ?? LanguageTags.Decide(asr.Language, ScriptLanguageHint.Guess(asr.Text), asr.Text);
+            ?? LanguageTags.Decide(asr.Language, ScriptLanguageHint.Guess(text), text);
         if (language is null)
         {
-            return new TurnResult(asr.Text, null, null, "SenseVoice", "Could not determine the spoken language.");
+            return new TurnResult(text, null, null, "SenseVoice", "Could not determine the spoken language.");
         }
 
         var target = settings.Pair.To;
@@ -61,32 +68,32 @@ public sealed class TranslationPipeline : IDisposable
         if (string.Equals(language, target, StringComparison.Ordinal)
             || (LanguageTags.IsEnglish(language) && LanguageTags.IsEnglish(target)))
         {
-            return new TurnResult(asr.Text, null, language, "SenseVoice");
+            return new TurnResult(text, null, language, "SenseVoice");
         }
 
         var resolved = EngineResolver.ResolveEngine(
             language, target, settings.Engine, bergamotAvailable: true);
         if (resolved == TranslationEngine.MlKit)
         {
-            return new TurnResult(asr.Text, null, language, "SenseVoice", MlKitNote(settings, language, target));
+            return new TurnResult(text, null, language, "SenseVoice", MlKitNote(settings, language, target));
         }
 
         var translator = EnsureTranslator();
         try
         {
             var translation = LanguageTags.IsEnglish(language)
-                ? translator.TranslateEnToZh(asr.Text).Trim()
-                : translator.TranslateZhToEn(asr.Text).Trim();
-            return new TurnResult(asr.Text, translation, language, "SenseVoice + Bergamot");
+                ? translator.TranslateEnToZh(text).Trim()
+                : translator.TranslateZhToEn(text).Trim();
+            return new TurnResult(text, translation, language, "SenseVoice + Bergamot");
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
-            return new TurnResult(asr.Text, null, language, "SenseVoice",
+            return new TurnResult(text, null, language, "SenseVoice",
                 $"bergamot_translator.dll unavailable ({ex.GetType().Name}). Build native/ and copy the DLL next to the app.");
         }
         catch (Exception ex)
         {
-            return new TurnResult(asr.Text, null, language, "SenseVoice", "Translation failed: " + ex.Message);
+            return new TurnResult(text, null, language, "SenseVoice", "Translation failed: " + ex.Message);
         }
     }
 
