@@ -41,10 +41,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup .NET 8
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Download models artifact
         uses: actions/download-artifact@v4
@@ -111,7 +111,7 @@ jobs:
       - name: Run smoke harness (P/Invoke DLL + ASR)
         shell: pwsh
         run: |
-          $outDir = "src\NativeSmoke\bin\Release\net8.0"
+          $outDir = "src\NativeSmoke\bin\Release\net10.0"
           Copy-Item native\build\Release\bergamot_translator.dll $outDir
           $modelsDir = "${{ github.workspace }}\models\bergamot"
           $asrDir = "${{ github.workspace }}\models\asr\sherpa-onnx-moonshine-tiny-en-int8"
