@@ -37,3 +37,16 @@ models/
 *.tar.bz2
 *.zip
 *.gz
+
+# --- VM / Quickemu (generated artifacts, not source) ---
+vm/*.iso
+vm/*.qcow2
+vm/*.sock
+vm/*.socket
+vm/*.lock
+vm/*.log
+vm/*.ports
+vm/*.sh
+vm/*.spice
+vm/*.permall
+vm/*.swtpm*
