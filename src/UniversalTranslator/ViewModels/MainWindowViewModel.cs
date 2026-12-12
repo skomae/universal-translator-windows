@@ -37,6 +37,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private TurnViewModel? _sheetTurn;
     private bool _isSheetOpen;
     private LanguageOption? _selectedSheetLanguage;
+    private CancellationTokenSource? _downloadCts;
 
     public MainWindowViewModel(
         AppOptions options,
@@ -51,6 +52,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _status = MissingModelHint() ?? "Ready. Hold the button and speak.";
 
         SheetLanguages = _sheetLanguages;
+
+        // Auto-download missing assets on first run (fires on a background
+        // thread; progress reports flow through the Status property).
+        var root = _options.ModelsRoot;
+        if (AssetDownloader.IsMissing(root))
+            _ = DownloadAssetsAsync(root);
     }
 
     public ObservableCollection<TurnViewModel> Turns { get; } = new();
@@ -338,11 +345,65 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private static bool SheetCanPinFor(TurnViewModel turn) => turn.Language is "zh" or "yue";
 
-    /// <summary>Startup message when the ASR model has not been fetched yet.</summary>
+    /// <summary>Startup message when assets have not been fetched yet.</summary>
     private string? MissingModelHint()
     {
-        if (Directory.Exists(_options.AsrModelDir)) return null;
-        return $"SenseVoice model missing at {_options.AsrModelDir}. Run native/fetch_models.sh (or .ps1).";
+        if (!AssetDownloader.IsMissing(_options.ModelsRoot, checkDll: false))
+            return null;
+        var hints = new List<string>();
+        if (!File.Exists(Path.Combine(_options.BergamotDir, "model.enzh.intgemm.alphas.bin")))
+            hints.Add("Bergamot models");
+        if (!Directory.Exists(_options.AsrModelDir) ||
+            !File.Exists(Path.Combine(_options.AsrModelDir, "model.int8.onnx")))
+            hints.Add("SenseVoice ASR (~1 GB)");
+        return hints.Count > 0
+            ? $"Downloading assets: {string.Join(", ", hints)}. The app will be ready when downloads finish."
+            : null;
+    }
+
+    /// <summary>
+    /// Download missing translation models + native DLL in the background.
+    /// Progress flows through the Status property so the user sees it in the UI.
+    /// </summary>
+    private async Task DownloadAssetsAsync(string root)
+    {
+        var progress = new Progress<AssetDownloader.ProgressInfo>(p =>
+        {
+            switch (p.Stage)
+            {
+                case "bergamot-models":
+                    Status = $"Downloading Bergamot models...";
+                    break;
+                case "sensevoice":
+                    Status = $"Downloading SenseVoice ASR (~1 GB)...";
+                    break;
+                case "downloading":
+                    var mb = p.Downloaded / (1024.0 * 1024.0);
+                    var total = p.Total.HasValue ? $" / {p.Total / (1024.0 * 1024.0):F0} MB" : "";
+                    Status = $"Downloading {p.File} ({mb:F0} MB{total})";
+                    break;
+                case "dll":
+                    Status = "Downloading bergamot_translator.dll...";
+                    break;
+                case "done":
+                    Status = "All assets downloaded. Ready. Hold the button and speak.";
+                    break;
+            }
+        });
+
+        _downloadCts = new CancellationTokenSource();
+        try
+        {
+            await AssetDownloader.RunAsync(root, progress, ct: _downloadCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Download was cancelled.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Download failed: {ex.Message}";
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -362,6 +423,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _downloadCts?.Cancel();
+        _downloadCts?.Dispose();
         _recorder.Dispose();
         _pipeline?.Dispose();
     }
