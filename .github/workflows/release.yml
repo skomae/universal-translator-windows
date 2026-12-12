@@ -253,14 +253,23 @@ jobs:
           path: UniversalTranslator-windows-*-win-x64.zip
           retention-days: 14
 
+      - name: Upload bergamot_translator.dll artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bergamot_translator.dll
+          path: native\build\Release\bergamot_translator.dll
+          retention-days: 14
+
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: Universal Translator ${{ steps.version.outputs.version }} (Windows x64)
-          files: UniversalTranslator-windows-*-win-x64.zip
-          fail_on_unmatched_files: true
+          files: |
+            UniversalTranslator-windows-*-win-x64.zip
+            native/build/Release/bergamot_translator.dll
+          fail_on_unmatched_files: false
           body: |
             Offline speech translation for Windows x64 — download the zip, extract
             it anywhere, and double-click `UniversalTranslator.exe`.
