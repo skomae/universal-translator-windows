@@ -3,59 +3,92 @@
         x:Class="UniversalTranslator.Views.SettingsWindow"
         x:CompileBindings="False"
         Title="Settings"
-        Width="520" Height="430"
+        Width="600" Height="680"
+        MinWidth="460" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        CanResize="False"
-        Background="#12141A">
+        Background="{DynamicResource UtBg}">
 
   <Window.Styles>
     <Style Selector="TextBlock.heading">
       <Setter Property="FontSize" Value="22" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource UtTranslation}" />
+      <Setter Property="Margin" Value="0,16,0,0" />
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#C8D0DB" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
       <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
     <Style Selector="TextBlock.meta">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#8A94A2" />
+      <Setter Property="Foreground" Value="{DynamicResource UtMeta}" />
       <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
   </Window.Styles>
 
-  <StackPanel Margin="24" Spacing="10">
-    <TextBlock Classes="heading" Text="Settings" />
-
-    <TextBlock Classes="label" Text="Translation engine" Margin="0,10,0,0" />
-    <TextBlock Classes="meta" Text="ML Kit was dropped on Windows. Auto uses the offline engine whenever it can." />
-    <ComboBox x:Name="EngineBox" HorizontalAlignment="Stretch">
-      <ComboBox.ItemTemplate>
-        <DataTemplate>
-          <TextBlock Text="{Binding Label}" />
-        </DataTemplate>
-      </ComboBox.ItemTemplate>
-    </ComboBox>
-
-    <TextBlock Classes="label" Text="Language pair" Margin="0,10,0,0" />
-    <ComboBox x:Name="PairBox" HorizontalAlignment="Stretch" SelectionChanged="OnPairChanged">
-      <ComboBox.ItemTemplate>
-        <DataTemplate>
-          <TextBlock Text="{Binding Label}" />
-        </DataTemplate>
-      </ComboBox.ItemTemplate>
-    </ComboBox>
-    <TextBlock x:Name="PairDetail" Classes="meta" TextWrapping="Wrap" />
-    <TextBlock Classes="meta"
-               Text="Chinese and English is the only pair Bergamot translates offline. Everything else needs a network engine, which this build does not have." />
-
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,18,0,0">
+  <DockPanel Margin="24">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
       <Button Content="Cancel" Click="OnCancel" Width="96" Height="36" CornerRadius="6" />
-      <Button Content="Save" Click="OnSave" Width="96" Height="36" CornerRadius="6"
-              Background="#2D6CDF" Foreground="#FFFFFF" />
+      <Button Content="Save" Click="OnSave" Width="96" Height="36" CornerRadius="6" IsDefault="True"
+              Background="{DynamicResource UtAccent}" Foreground="{DynamicResource UtOnAccent}" />
     </StackPanel>
-  </StackPanel>
+
+    <ScrollViewer>
+      <StackPanel Spacing="6" Margin="0,0,12,0">
+        <TextBlock Classes="heading" Text="Settings" />
+
+        <TextBlock Classes="section" Text="LISTENING &amp; LANGUAGE" />
+        <TextBlock Classes="label" Text="Language pair" />
+        <ComboBox x:Name="PairBox" SelectionChanged="OnPairChanged" DisplayMemberBinding="{Binding Label}" />
+        <TextBlock x:Name="PairDetail" Classes="meta" />
+        <TextBlock Classes="label" Text="Translation engine" />
+        <ComboBox x:Name="EngineBox" DisplayMemberBinding="{Binding Label}" />
+        <TextBlock Classes="meta" Text="Everything runs on this PC. Bergamot translates Chinese and English offline." />
+
+        <TextBlock Classes="label" Text="Microphone" />
+        <ComboBox x:Name="MicBox" DisplayMemberBinding="{Binding Name}" />
+        <TextBlock Classes="meta" Text="Automatic follows Windows' default microphone. If the one you pick is unplugged, the default takes over." />
+
+        <TextBlock Classes="label" Text="Thinking pause" />
+        <ComboBox x:Name="PauseBox" />
+        <TextBlock Classes="meta" Text="When someone stops mid-sentence, their turn is held open this long (the bar under it drains) so they can find their words, instead of translating a fragment." />
+
+        <CheckBox x:Name="ListenOnOpen" Content="Start listening when the app opens" Margin="0,8,0,0" />
+
+        <TextBlock Classes="section" Text="DISPLAY" />
+        <TextBlock Classes="label" Text="Layout" />
+        <ComboBox x:Name="LayoutBox" SelectionChanged="OnLayoutChanged" DisplayMemberBinding="{Binding Label}" />
+        <TextBlock x:Name="LayoutHint" Classes="meta" />
+        <TextBlock Classes="label" Text="Text size" />
+        <Grid ColumnDefinitions="*,Auto">
+          <Slider x:Name="SizeSlider" Minimum="14" Maximum="96" TickFrequency="2" IsSnapToTickEnabled="True" />
+          <TextBlock Grid.Column="1" x:Name="SizeLabel" Classes="meta" VerticalAlignment="Center" Margin="10,0,0,0" Width="48" />
+        </Grid>
+        <TextBlock Classes="meta" Text="Ctrl+= and Ctrl+- change it from the conversation; Ctrl+0 resets." />
+        <TextBlock Classes="label" Text="Theme" />
+        <ComboBox x:Name="ThemeBox" DisplayMemberBinding="{Binding Label}" />
+        <TextBlock Classes="meta" Text="System follows Windows; Pure black is #000000, for OLED screens." />
+
+        <TextBlock Classes="section" Text="STORAGE" />
+        <TextBlock Classes="label" Text="Keep recordings" />
+        <ComboBox x:Name="RetentionBox" DisplayMemberBinding="{Binding Label}" />
+        <TextBlock Classes="meta" Text="Recordings older than this are deleted; transcripts stay for good. Pinned and starred conversations keep theirs." />
+
+        <TextBlock Classes="section" Text="SHORTCUTS" />
+        <TextBlock Classes="meta"
+                   Text="Space pause/listen · Ctrl+C copy · Ctrl+Shift+C copy with pinyin · Ctrl+A select all · Ctrl+L clear · Ctrl+Shift+L layout · Ctrl+Shift+P pin conversation · Ctrl+H history" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
 </Window>

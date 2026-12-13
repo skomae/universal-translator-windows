@@ -47,7 +47,7 @@ Kotlin's `Character.UnicodeScript` has no .NET equivalent, so `Core/UnicodeScrip
 spells out the ranges for the scripts the logic asks about.
 
 ```sh
-dotnet test src/Tests/Tests.csproj    # 119 tests (core + app tag parser + M3 layout/timing/settings/pinyin)
+dotnet test src/Tests/Tests.csproj    # 188 tests (core + app tag parser + M3 layout/timing/settings/pinyin + M5 turns/session cut/copy/history/pins)
 ```
 
 CI: `.github/workflows/core-tests.yml` runs the suite on `ubuntu-latest`.
@@ -163,6 +163,33 @@ Zero-argument run: `AppOptions` looks for `models/` beside the executable first
 (`Environment.ProcessPath`, stable under `PublishSingleFile`) before the repo
 paths. `UNIVERSAL_TRANSLATOR_MODELS` / `UT_BERGAMOT_DLL` still override.
 `packaging/windows-README.txt` is the end-user README inside the zip.
+
+## Android parity (M5)
+
+Android leads; [docs/android-parity.md](docs/android-parity.md) tracks what has
+come across and what hasn't.
+
+- **Hands-free listening** (`Listening/ListeningEngine.cs`): mic (capture thread)
+  → Silero VAD (detector thread, also writes the session WAV) → SenseVoice +
+  Bergamot (one worker thread). Opening the app is listening; Space pauses.
+  Speech in progress is re-transcribed about once a second while the worker is
+  idle, so words show while they're spoken; "N s behind" shows if it lags.
+- **Turns** (`Core/Turns.cs`, ported 1:1): utterances ≤ 2 s apart join one turn;
+  a turn that sounds unfinished is held for the thinking pause (Off/3/5/8 s) with
+  a draining bar; `SessionCut` ends a session at 45 s of quiet after 5 min, or at
+  10 min of buffered audio.
+- **Copy**: drag across any line to select part of it, or click / Ctrl / Shift /
+  Ctrl+A to select lines. Right-click → *Copy*, *Copy Chinese*, *Copy English*,
+  *Copy with pinyin over the characters* (Ctrl+Shift+C). Pinyin goes on the
+  clipboard twice: HTML `<ruby>` (CF_HTML, so Word/OneNote/Outlook paste real
+  ruby) and plain `你(nǐ)好(hǎo)` (`Core/CopyFormats.cs`).
+- **Layouts**: Subtitles (default), Across top/bottom (far half upside down, for a
+  tablet laid flat), Side by side, Transcript. Ctrl+= / Ctrl+- / Ctrl+0 text size;
+  themes System / Light / Dark / Pure black.
+- **History and pins** (`Storage/HistoryStore.cs`, `Core/History/`): each listening
+  session is saved as it goes; pin phrases or conversations; History (Ctrl+H) has
+  search, a pin browser, playback per line, rename, export and delete. Retention
+  deletes old recordings, never transcripts, never pinned or starred ones.
 
 ## Model config
 

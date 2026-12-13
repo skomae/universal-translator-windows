@@ -72,7 +72,7 @@ public class UserSettingsTests
     {
         var settings = new UserSettings(
             Onboarded: true,
-            Conversation: new ConversationSettings(TranslationEngine.Bergamot, LanguagePairs.AnyIntoEnglishId));
+            Conversation: new ConversationSettings(TranslationEngine.Bergamot, LanguagePairs.AnyIntoEnglishId)).Normalized();
 
         var json = settings.ToJson();
         var parsed = UserSettings.FromJson(json);
@@ -98,5 +98,58 @@ public class UserSettingsTests
 
         Assert.True(parsed.Onboarded);
         Assert.True(parsed.Conversation.Pair.IsChineseEnglish);
+    }
+
+    [Fact]
+    public void AnOlderSettingsFileGetsTheNewDefaults()
+    {
+        var parsed = UserSettings.FromJson("{\"Onboarded\":true,\"Conversation\":{\"Engine\":\"Auto\",\"PairId\":\"zh-en\"}}");
+
+        Assert.Equal(DisplaySettings.Default, parsed.Display);
+        Assert.Equal(ThinkingPause.DefaultSeconds, parsed.ThinkingPause);
+        Assert.True(parsed.ListensOnOpen);
+        Assert.Null(parsed.RetentionHours);
+    }
+
+    [Fact]
+    public void DisplaySettingsRoundTripAndClampTheTextSize()
+    {
+        var settings = UserSettings.FirstRun with
+        {
+            Display = new DisplaySettings(ConversationLayout.SideBySide, 500, AppTheme.Black),
+            ThinkingPauseSeconds = 8,
+            RetentionHours = 24,
+        };
+
+        var parsed = UserSettings.FromJson(settings.ToJson());
+
+        Assert.Equal(ConversationLayout.SideBySide, parsed.DisplayOrDefault.Layout);
+        Assert.Equal(AppTheme.Black, parsed.DisplayOrDefault.Theme);
+        Assert.Equal(DisplaySettings.MaxTextSize, parsed.DisplayOrDefault.TextSize);
+        Assert.Equal(8, parsed.ThinkingPause);
+        Assert.Equal(24, parsed.RetentionHours);
+    }
+
+    [Fact]
+    public void AThinkingPauseAndroidDoesNotOfferFallsBackToTheDefault()
+    {
+        var parsed = (UserSettings.FirstRun with { ThinkingPauseSeconds = 7 }).Normalized();
+        Assert.Equal(ThinkingPause.DefaultSeconds, parsed.ThinkingPause);
+    }
+
+    [Fact]
+    public void TextSizeStepsStayInRangeAndLayoutsCycle()
+    {
+        var d = DisplaySettings.Default with { TextSize = DisplaySettings.MaxTextSize };
+        Assert.Equal(DisplaySettings.MaxTextSize, d.Bigger().TextSize);
+        d = d with { TextSize = DisplaySettings.MinTextSize };
+        Assert.Equal(DisplaySettings.MinTextSize, d.Smaller().TextSize);
+        Assert.True(DisplaySettings.Default.Bigger().TextSize > DisplaySettings.DefaultTextSize);
+
+        var layout = DisplaySettings.Default;
+        var seen = new HashSet<ConversationLayout>();
+        for (var i = 0; i < 4; i++) { seen.Add(layout.Layout); layout = layout.NextLayout(); }
+        Assert.Equal(4, seen.Count);
+        Assert.Equal(ConversationLayout.Subtitle, layout.Layout);
     }
 }

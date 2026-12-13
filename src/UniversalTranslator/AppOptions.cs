@@ -30,6 +30,9 @@ public sealed record AppOptions(string ModelsRoot)
         ?? AsrModelDirs.FirstOrDefault(Directory.Exists)
         ?? AsrModelDirs[0];
 
+    /// <summary>Silero voice-activity detector (~2 MB), the same file Android bundles.</summary>
+    public string VadModelPath => Path.Combine(ModelsRoot, "vad", "silero_vad.onnx");
+
     public string BergamotDir => Path.Combine(ModelsRoot, "bergamot");
 
     public string ZhEnConfig => Path.Combine(BergamotDir, "config.zhen.yml");

@@ -12,8 +12,10 @@ Run it
    Keep UniversalTranslator.exe, bergamot_translator.dll and the models\ folder
    together: the app finds both next to the exe with no setup.
 2. Double-click UniversalTranslator.exe.
-3. Press and hold the big button and speak Chinese or English. Release to
-   transcribe and translate. Right-click a line for more options.
+3. It starts listening on its own: just talk, Chinese or English. Each
+   sentence appears with its translation. Space (or the microphone button)
+   pauses. Right-click a line to copy it as Chinese, English or with pinyin
+   over the characters, or to pin it. Ctrl+H opens history and pins.
 
 Microphone permission
 ---------------------

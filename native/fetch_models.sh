@@ -96,25 +96,33 @@ if [ "${FETCH_MOONSHINE:-1}" = "1" ]; then
 fi
 
 # --- sherpa-onnx SenseVoice (M2 app ASR: zh/en/ja/ko/yue, language auto) -----
-# The archive is ~1.0 GB because it carries both model.onnx (fp32, ~937 MB) and
-# model.int8.onnx (~239 MB). The app only ever loads model.int8.onnx, so keep
+# The int8-only archive (~163 MB) carries model.int8.onnx, the only model the app
+# loads (the full archive adds a ~760 MB fp32 model it never uses). Keep
 # just that plus tokens.txt in a flat `asr/sensevoice/` folder (the layout the
 # release zip uses) and throw the rest away instead of shipping dead weight.
-SENSE_DIR="$OUT_DIR/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+SENSE_DIR="$OUT_DIR/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
 SENSE_FLAT="$OUT_DIR/asr/sensevoice"
 if [ ! -s "$SENSE_FLAT/model.int8.onnx" ] || [ ! -s "$SENSE_FLAT/tokens.txt" ]; then
   if [ ! -d "$SENSE_DIR" ]; then
-    echo "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
+    echo "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17 (~163 MB)"
     curl "${curl_args[@]}" --max-time 3600 -o "$OUT_DIR/asr/sense-voice.tar.bz2" \
-      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
     tar -xjf "$OUT_DIR/asr/sense-voice.tar.bz2" -C "$OUT_DIR/asr"
     rm -f "$OUT_DIR/asr/sense-voice.tar.bz2"
   fi
   mkdir -p "$SENSE_FLAT"
   cp -f "$SENSE_DIR/model.int8.onnx" "$SENSE_FLAT/model.int8.onnx"
   cp -f "$SENSE_DIR/tokens.txt" "$SENSE_FLAT/tokens.txt"
-  # Drop the fp32 model and the archive folder: ~760 MB + a duplicate int8 copy.
+  # Drop the archive folder (test wavs, scripts and a duplicate int8 copy).
   rm -rf "$SENSE_DIR"
+fi
+
+# --- Silero VAD (hands-free listening finds speech with it; ~2 MB) ------------
+mkdir -p "$OUT_DIR/vad"
+if [ ! -s "$OUT_DIR/vad/silero_vad.onnx" ]; then
+  echo "Downloading silero_vad.onnx"
+  curl "${curl_args[@]}" --max-time 600 -o "$OUT_DIR/vad/silero_vad.onnx" \
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 fi
 
 # --- Size report (the release job logs this) --------------------------------
