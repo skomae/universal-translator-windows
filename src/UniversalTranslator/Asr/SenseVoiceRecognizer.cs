@@ -24,7 +24,7 @@ public sealed class SenseVoiceRecognizer : IDisposable
             throw new FileNotFoundException($"tokens.txt not found in {modelDir}.");
 
         var config = new OfflineRecognizerConfig();
-        config.FeatConfig.SampleRate = MicRecorder.SampleRate;
+        config.FeatConfig.SampleRate = MicStream.SampleRate;
         config.FeatConfig.FeatureDim = 80;
         config.ModelConfig.SenseVoice = new OfflineSenseVoiceModelConfig
         {
@@ -47,7 +47,7 @@ public sealed class SenseVoiceRecognizer : IDisposable
         if (samples.Length == 0) return new Recognition(string.Empty, null);
 
         using var stream = _recognizer.CreateStream();
-        stream.AcceptWaveform(MicRecorder.SampleRate, samples);
+        stream.AcceptWaveform(MicStream.SampleRate, samples);
         _recognizer.Decode(stream);
 
         var (text, language) = SenseVoiceTags.Split(stream.Result?.Text);

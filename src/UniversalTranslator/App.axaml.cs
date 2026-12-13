@@ -20,8 +20,14 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var store = new AppSettingsStore();
-            var viewModel = new MainWindowViewModel(AppOptions.FromEnvironment(), store.Load(), store);
-            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+            HistoryStore? history = null;
+            try { history = new HistoryStore(); }
+            catch (Exception) { /* no history folder: the app still translates */ }
+            var settings = store.Load();
+            Views.Palette.Apply(settings.DisplayOrDefault.Theme);
+            Views.Palette.SetTextSize(settings.DisplayOrDefault.TextSize);
+            var viewModel = new MainWindowViewModel(AppOptions.FromEnvironment(), settings, store, history);
+            desktop.MainWindow = new MainWindow { DataContext = viewModel, History = history };
             desktop.ShutdownRequested += (_, _) => viewModel.Dispose();
         }
 

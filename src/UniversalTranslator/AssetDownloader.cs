@@ -44,9 +44,14 @@ public static class AssetDownloader
 
     private const string SenseVoiceUrl =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
-        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2";
+        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2";
+    // The int8-only archive (163 MB) carries the same model.int8.onnx the app
+    // loads, without the 760 MB fp32 model the full archive adds.
     private const string SenseVoiceFolder =
-        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17";
+        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17";
+    /// <summary>Silero VAD, as sherpa-onnx publishes it (the same file Android bundles).</summary>
+    public const string SileroVadUrl =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx";
     private const string BergamotDllUrl =
         "https://github.com/skomae/universal-translator-windows/releases/latest/download/" +
         "bergamot_translator.dll";
@@ -105,7 +110,7 @@ public static class AssetDownloader
             var archive = Path.GetTempFileName() + ".tar.bz2";
             try
             {
-                await DownloadFileAsync(http, SenseVoiceUrl, archive, progress, "sense-voice.tar.bz2", ct);
+                await DownloadFileAsync(http, SenseVoiceUrl, archive, progress, "sense-voice-int8.tar.bz2 (163 MB)", ct);
                 ct.ThrowIfCancellationRequested();
 
                 progress?.Report(new ProgressInfo("sensevoice", "Extracting", 0, null));
@@ -129,7 +134,17 @@ public static class AssetDownloader
             }
         }
 
-        // 3. bergamot_translator.dll
+        // 3. Silero voice-activity detector (finds speech for hands-free listening)
+        var vad = Path.Combine(modelsRoot, "vad", "silero_vad.onnx");
+        if (!File.Exists(vad))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(vad)!);
+            progress?.Report(new ProgressInfo("vad", "silero_vad.onnx", 0, null));
+            await DownloadFileAsync(http, SileroVadUrl, vad + ".tmp", progress, "silero_vad.onnx", ct);
+            File.Move(vad + ".tmp", vad, overwrite: true);
+        }
+
+        // 4. bergamot_translator.dll
         if (fetchDll)
         {
             var dllPath = Path.Combine(AppPaths.ExeDirectory, NativeDlls.BergamotDll);
@@ -153,6 +168,9 @@ public static class AssetDownloader
         var asrFlat = Path.Combine(modelsRoot, "asr", AppOptions.SenseVoiceShortFolder);
         if (!File.Exists(Path.Combine(asrFlat, "model.int8.onnx")) ||
             !File.Exists(Path.Combine(asrFlat, "tokens.txt")))
+            return true;
+
+        if (!File.Exists(Path.Combine(modelsRoot, "vad", "silero_vad.onnx")))
             return true;
 
         if (checkDll && NativeDlls.LocatedBergamotPath == null)

@@ -46,7 +46,8 @@ jobs:
           for f in models/bergamot/config.zhen.yml models/bergamot/config.enzh.yml \
                    models/bergamot/model.zhen.intgemm.alphas.bin \
                    models/bergamot/model.enzh.intgemm.alphas.bin \
-                   models/asr/sensevoice/model.int8.onnx models/asr/sensevoice/tokens.txt; do
+                   models/asr/sensevoice/model.int8.onnx models/asr/sensevoice/tokens.txt \
+                   models/vad/silero_vad.onnx; do
             test -s "$f" || { echo "missing: $f"; exit 1; }
           done
           if [ -e models/asr/sensevoice/model.onnx ]; then
@@ -180,6 +181,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $rel | Out-Null
           New-Item -ItemType Directory -Force -Path "$rel\models\bergamot" | Out-Null
           New-Item -ItemType Directory -Force -Path "$rel\models\asr\sensevoice" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$rel\models\vad" | Out-Null
 
           Get-ChildItem publish -File | Where-Object { $_.Extension -ne '.pdb' } |
             ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $rel -Force }
@@ -187,6 +189,7 @@ jobs:
           Copy-Item models\bergamot\* "$rel\models\bergamot" -Force
           Copy-Item models\asr\sensevoice\model.int8.onnx "$rel\models\asr\sensevoice" -Force
           Copy-Item models\asr\sensevoice\tokens.txt "$rel\models\asr\sensevoice" -Force
+          Copy-Item models\vad\silero_vad.onnx "$rel\models\vad" -Force
 
           $readme = Get-Content "packaging\windows-README.txt" -Raw
           $readme = $readme -replace '__VERSION__', $env:RELEASE_VERSION
@@ -213,7 +216,8 @@ jobs:
             "models\bergamot\lex.50.50.enzh.s2t.bin",
             "models\bergamot\lex.50.50.zhen.s2t.bin",
             "models\asr\sensevoice\model.int8.onnx",
-            "models\asr\sensevoice\tokens.txt"
+            "models\asr\sensevoice\tokens.txt",
+            "models\vad\silero_vad.onnx"
           )
           foreach ($f in $required) {
             if (-not (Test-Path (Join-Path $rel $f))) { throw "bundle missing $f" }

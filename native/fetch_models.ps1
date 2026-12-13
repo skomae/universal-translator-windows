@@ -118,16 +118,16 @@ if (-not $SkipMoonshine) {
 }
 
 # --- sherpa-onnx SenseVoice (M2 app ASR: zh/en/ja/ko/yue, language auto) -----
-# ~1.0 GB archive: model.onnx (fp32) + model.int8.onnx (239 MB) + tokens.txt.
+# int8-only archive (~163 MB): model.int8.onnx + tokens.txt (+ test wavs).
 # Keep only the two files the app loads, flat under asr\sensevoice (the release
-# zip layout), and delete the rest - the fp32 model alone is ~760 MB.
-$senseDir = Join-Path $asrDir "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+# zip layout), and delete the rest.
+$senseDir = Join-Path $asrDir "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
 $senseFlat = Join-Path $asrDir "sensevoice"
 if (-not ((Test-Path (Join-Path $senseFlat "model.int8.onnx")) -and (Test-Path (Join-Path $senseFlat "tokens.txt")))) {
   if (-not (Test-Path $senseDir)) {
     $senseTar = Join-Path $asrDir "sense-voice.tar.bz2"
-    Write-Host "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17 (~1.0 GB)"
-    curl.exe -sSL --connect-timeout 30 --max-time 3600 --retry 3 --retry-all-errors -o $senseTar "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2"
+    Write-Host "Downloading sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17 (~163 MB)"
+    curl.exe -sSL --connect-timeout 30 --max-time 3600 --retry 3 --retry-all-errors -o $senseTar "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
     if ($LASTEXITCODE -ne 0) { throw "curl failed for sense-voice model" }
     tar.exe -xjf $senseTar -C $asrDir
     Remove-Item $senseTar
@@ -136,6 +136,16 @@ if (-not ((Test-Path (Join-Path $senseFlat "model.int8.onnx")) -and (Test-Path (
   Copy-Item (Join-Path $senseDir "model.int8.onnx") (Join-Path $senseFlat "model.int8.onnx") -Force
   Copy-Item (Join-Path $senseDir "tokens.txt") (Join-Path $senseFlat "tokens.txt") -Force
   Remove-Item -Recurse -Force $senseDir
+}
+
+# --- Silero VAD (hands-free listening finds speech with it; ~2 MB) ------------
+$vadDir = Join-Path $OutDir "vad"
+New-Item -ItemType Directory -Force -Path $vadDir | Out-Null
+$vad = Join-Path $vadDir "silero_vad.onnx"
+if (-not (Test-Path $vad)) {
+  Write-Host "Downloading silero_vad.onnx"
+  curl.exe -sSL --connect-timeout 30 --max-time 600 --retry 3 --retry-all-errors -o $vad "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+  if ($LASTEXITCODE -ne 0) { throw "curl failed for silero_vad.onnx" }
 }
 
 Write-Host "SenseVoice (int8 only):"

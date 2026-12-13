@@ -1,0 +1,209 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:UniversalTranslator.ViewModels"
+        xmlns:controls="using:UniversalTranslator.Controls"
+        x:Class="UniversalTranslator.Views.HistoryWindow"
+        x:DataType="vm:HistoryViewModel"
+        Title="History and pins"
+        Width="1040" Height="720"
+        MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource UtBg}">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.meta">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource UtMeta}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource UtSub}" />
+      <Setter Property="Margin" Value="4,10,0,4" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource UtCard}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="controls|RubyText">
+      <Setter Property="SelectionBrush" Value="{DynamicResource UtSelection}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="340,*" Margin="14">
+    <!-- Left: tabs, search, and the list. -->
+    <DockPanel Grid.Column="0" Margin="0,0,14,0">
+      <StackPanel DockPanel.Dock="Top" Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <ToggleButton Content="Conversations" IsChecked="{Binding ShowConversations, Mode=OneWay}" Click="OnConversationsTab" />
+          <ToggleButton Content="📌 Pins" IsChecked="{Binding ShowPins, Mode=OneWay}" Click="OnPinsTab" />
+        </StackPanel>
+        <TextBox x:Name="SearchBox" Text="{Binding Query, Mode=TwoWay}"
+                 Watermark="Search words, translations or pinyin (nihao)" />
+      </StackPanel>
+
+      <Panel>
+        <!-- Conversations, pinned first. -->
+        <Panel IsVisible="{Binding ShowConversations}">
+          <TextBlock Classes="meta" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Margin="4,16" />
+          <ListBox ItemsSource="{Binding Conversations}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                   Background="Transparent" Margin="0,8,0,0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConversationRow">
+                <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="title" Text="{Binding Title}" />
+                    <TextBlock Grid.Column="1" Classes="meta" Text="{Binding Badges}" Margin="6,0,0,0" />
+                  </Grid>
+                  <TextBlock Classes="meta" Text="{Binding Detail}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Panel>
+
+        <!-- Pin browser: pinned phrases, then pinned conversations. -->
+        <ScrollViewer IsVisible="{Binding ShowPins}" Margin="0,8,0,0">
+          <StackPanel>
+            <TextBlock Classes="meta" Text="{Binding PinsEmptyText}" IsVisible="{Binding PinsEmpty}" Margin="4,16" />
+            <TextBlock Classes="section" Text="PHRASES" />
+            <ItemsControl ItemsSource="{Binding PinnedPhrases}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SavedTurnRow">
+                  <Border Classes="card" PointerPressed="OnPinPressed" Cursor="Hand">
+                    <StackPanel Spacing="3">
+                      <TextBlock Classes="title" Text="{Binding Original}" />
+                      <TextBlock Classes="meta" Text="{Binding Translation}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="section" Text="CONVERSATIONS" />
+            <ItemsControl ItemsSource="{Binding PinnedConversations}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ConversationRow">
+                  <Border Classes="card" PointerPressed="OnPinnedConversationPressed" Cursor="Hand">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="title" Text="{Binding Title}" />
+                      <TextBlock Classes="meta" Text="{Binding Detail}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </DockPanel>
+
+    <!-- Right: the conversation being read, or the pinned phrase as a big card. -->
+    <Panel Grid.Column="1">
+      <!-- Conversation reader. -->
+      <DockPanel x:Name="Reader" IsVisible="{Binding HasSelected}">
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
+          <TextBlock Classes="heading" Text="{Binding SelectedTitle}" />
+          <TextBlock Classes="meta" Text="{Binding SelectedDetail}" />
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="tool" Content="{Binding SelectedPinLabel}" Click="OnPinConversation"
+                    ToolTip.Tip="Pinned conversations stay at the top and in the pin browser" />
+            <Button Classes="tool" Content="{Binding SelectedStarLabel}" Click="OnStarConversation"
+                    ToolTip.Tip="Keeps this recording when old recordings are cleaned up" />
+            <Button x:Name="PlayButton" Classes="tool" Content="▶ Play" Click="OnPlayAll" IsVisible="{Binding CanPlay}" />
+            <Button Classes="tool" Content="Rename" Click="OnRename" />
+            <Button Classes="tool" Content="Copy all" Click="OnCopyAll" />
+            <Button Classes="tool" Content="Export…" Click="OnExport" />
+            <Button Classes="tool" Content="Delete" Click="OnDelete" Foreground="{DynamicResource UtLive}" />
+          </WrapPanel>
+          <Border IsVisible="{Binding ConfirmingDelete}" Background="{DynamicResource UtCard}" CornerRadius="8" Padding="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource UtText}"
+                         Text="Delete this conversation and its recording? Pinned phrases from it stay." />
+              <Button Content="Delete" Click="OnDeleteConfirmed" Foreground="{DynamicResource UtLive}" />
+              <Button Content="Keep" Click="OnDeleteCancelled" />
+            </StackPanel>
+          </Border>
+          <StackPanel x:Name="RenamePanel" IsVisible="False" Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="RenameBox" Width="360" />
+            <Button Content="Save" Click="OnRenameSave" />
+            <Button Content="Cancel" Click="OnRenameCancel" />
+          </StackPanel>
+        </StackPanel>
+
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding SelectedTurns}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SavedTurnRow">
+                <Border Classes="card" PointerPressed="OnSavedTurnPressed">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="6">
+                      <controls:RubyText Text="{Binding Original}" PerCharacterReading="{Binding SourceReading}"
+                                         BaseFontSize="20" Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+                      <controls:RubyText Text="{Binding Translation}" PerCharacterReading="{Binding TranslationReading}"
+                                         IsVisible="{Binding HasTranslation}"
+                                         BaseFontSize="16" Foreground="{DynamicResource UtTranslation}" PinyinForeground="{DynamicResource UtPinyin}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                      <Button Classes="tool" Content="▶" Click="OnPlayTurn" ToolTip.Tip="Play this line" />
+                      <Button Classes="tool" Content="{Binding PinGlyph}" Click="OnPinTurn" ToolTip.Tip="Pin this phrase" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+
+      <TextBlock IsVisible="{Binding NothingSelected}" Classes="meta" FontSize="15"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                 Text="Pick a conversation to read it.&#10;Right-click a line to copy it as Chinese, English or with pinyin." />
+      <!-- Pinned phrase card. -->
+      <Border x:Name="PhraseCard" IsVisible="False" Background="{DynamicResource UtCard}" CornerRadius="14" Padding="28">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,16,0,0">
+            <Button Classes="tool" Content="Copy Chinese" Click="OnCardCopyChinese" />
+            <Button Classes="tool" Content="Copy English" Click="OnCardCopyEnglish" />
+            <Button Classes="tool" Content="Copy with pinyin" Click="OnCardCopyPinyin" />
+            <Button Classes="tool" Content="Open its conversation" Click="OnCardOpenConversation" />
+            <Button Classes="tool" Content="Unpin" Click="OnCardUnpin" />
+          </StackPanel>
+          <TextBlock x:Name="CardContext" DockPanel.Dock="Top" Classes="meta" Margin="0,0,0,18" />
+          <ScrollViewer>
+            <StackPanel Spacing="18">
+              <controls:RubyText x:Name="CardBig" BaseFontSize="44" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+              <controls:RubyText x:Name="CardSmall" BaseFontSize="24"
+                                 Foreground="{DynamicResource UtTranslation}" PinyinForeground="{DynamicResource UtPinyin}" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Panel>
+  </Grid>
+</Window>

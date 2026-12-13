@@ -5,148 +5,249 @@
         x:Class="UniversalTranslator.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Universal Translator"
-        Width="760" Height="680"
-        MinWidth="480" MinHeight="420"
-        Background="#12141A">
+        Width="900" Height="720"
+        MinWidth="420" MinHeight="420"
+        Background="{DynamicResource UtBg}">
 
   <Window.Styles>
     <Style Selector="TextBlock.heading">
-      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontSize" Value="20" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.status">
-      <Setter Property="Foreground" Value="#9AA4B2" />
+      <Setter Property="Foreground" Value="{DynamicResource UtSub}" />
       <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#C8D0DB" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <Style Selector="TextBlock.translation">
-      <Setter Property="FontSize" Value="16" />
-      <Setter Property="Foreground" Value="#7FB3FF" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.meta">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#6B7482" />
+      <Setter Property="Foreground" Value="{DynamicResource UtMeta}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="Border.turn">
-      <Setter Property="Background" Value="#1B1F27" />
+      <Setter Property="Background" Value="{DynamicResource UtCard}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style Selector="Border.subtitle">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="14,12" />
-      <Setter Property="Margin" Value="0,0,0,12" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+    </Style>
+    <Style Selector="Border.turn.selected, Border.subtitle.selected">
+      <Setter Property="Background" Value="{DynamicResource UtCardSelected}" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource UtText}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#2D6CDF" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource UtAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource UtOnAccent}" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="controls|RubyText">
+      <Setter Property="SelectionBrush" Value="{DynamicResource UtSelection}" />
+    </Style>
   </Window.Styles>
 
   <Grid>
-    <DockPanel Margin="20">
+    <DockPanel Margin="18,14,18,14">
 
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-        <StackPanel Spacing="4">
+      <!-- Top bar: what's happening, and the few things you change mid-conversation. -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+        <StackPanel Spacing="2" VerticalAlignment="Center">
           <TextBlock Classes="heading" Text="Universal Translator" />
-          <TextBlock Classes="status" Text="{Binding Status}" />
+          <TextBlock Classes="status" Text="{Binding Status}" MaxLines="2" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <Button Grid.Column="1"
-                Content="Settings"
-                Click="OnSettingsClick"
-                VerticalAlignment="Top"
-                Margin="12,0,0,0"
-                CornerRadius="6" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+          <Button Classes="tool" Content="{Binding LayoutLabel}" Click="OnLayoutClick"
+                  ToolTip.Tip="Change layout (Ctrl+Shift+L)" />
+          <Button Classes="tool" Content="☆ Pin" Click="OnPinConversationClick"
+                  ToolTip.Tip="Pin this conversation to the top of history (Ctrl+Shift+P)" />
+          <Button Classes="tool" Content="History" Click="OnHistoryClick"
+                  ToolTip.Tip="Past conversations and pinned phrases (Ctrl+H)" />
+          <Button Classes="tool" Content="Clear" Click="OnClearClick"
+                  ToolTip.Tip="Clear the screen; history keeps it (Ctrl+L)" />
+          <Button Classes="tool" Content="Settings" Click="OnSettingsClick" />
+        </StackPanel>
       </Grid>
 
-      <TextBlock DockPanel.Dock="Top"
-                 Classes="meta"
-                 Margin="0,4,0,0"
-                 Text="Right-click or hold a line to re-read it, or pin the pair." />
+      <!-- Bottom: the microphone, its level, and the pair. -->
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,*" Margin="0,10,0,0">
+        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Classes="meta" Text="{Binding SettingsSummary}" />
+          <TextBlock Classes="meta" Text="{Binding BehindLabel}" Foreground="{DynamicResource UtLive}" />
+        </StackPanel>
+        <Panel Grid.Column="1" Width="88" Height="88">
+          <Ellipse Width="64" Height="64" Fill="{DynamicResource UtAccent}" Opacity="0.25"
+                   RenderTransformOrigin="50%,50%">
+            <Ellipse.RenderTransform>
+              <ScaleTransform ScaleX="{Binding MicScale}" ScaleY="{Binding MicScale}" />
+            </Ellipse.RenderTransform>
+          </Ellipse>
+          <Button x:Name="MicButton" Width="64" Height="64" CornerRadius="32"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  Background="{DynamicResource UtAccent}" Foreground="{DynamicResource UtOnAccent}"
+                  FontSize="24" Focusable="False"
+                  Content="{Binding MicGlyph}" Click="OnMicClick"
+                  ToolTip.Tip="{Binding MicLabel}" />
+        </Panel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+          <Button Classes="tool" Content="A−" Click="OnSmallerClick" ToolTip.Tip="Smaller text (Ctrl+-)" />
+          <Button Classes="tool" Content="A+" Click="OnBiggerClick" ToolTip.Tip="Bigger text (Ctrl+=)" />
+        </StackPanel>
+      </Grid>
 
-      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,14,0,0">
-        <controls:HoldBar Fraction="{Binding HoldFraction}"
-                          IsVisible="{Binding HoldVisible}"
-                          BarHeight="4" />
-        <Button Content="{Binding RecordButtonText}"
-                PointerPressed="OnRecordPressed"
-                PointerReleased="OnRecordReleased"
-                PointerCaptureLost="OnRecordCaptureLost"
-                IsEnabled="{Binding CanRecord}"
-                Height="52"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center"
-                FontSize="16"
-                CornerRadius="8"
-                Background="#2D6CDF"
-                Foreground="#FFFFFF" />
-      </StackPanel>
+      <Panel>
+        <TextBlock Classes="status" Text="{Binding EmptyHint}" IsVisible="{Binding IsEmpty}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" />
 
-      <ScrollViewer x:Name="TranscriptScroll"
-                    Margin="0,14,0,0"
-                    VerticalScrollBarVisibility="Auto">
-        <ItemsControl ItemsSource="{Binding Turns}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:TurnViewModel">
-              <Border Classes="turn"
-                      PointerPressed="OnTurnPressed"
-                      PointerReleased="OnTurnReleased">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="7" Grid.Column="0">
-                    <controls:RubyText Text="{Binding Source}"
-                                       PerCharacterReading="{Binding Reading}"
-                                       BaseFontSize="22"
-                                       Foreground="#F2F4F8"
-                                       PinyinForeground="#A9B4C2" />
-                    <TextBlock Classes="translation"
-                               Text="{Binding Translation}"
-                               IsVisible="{Binding HasTranslation}" />
-                    <TextBlock Classes="meta" Text="{Binding Meta}" />
+        <!-- Subtitles (default): English big, the original small underneath, newest at the bottom. -->
+        <ScrollViewer x:Name="SubtitleScroll" IsVisible="{Binding IsSubtitle}" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Turns}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TurnViewModel">
+                <Border Classes="subtitle" Classes.selected="{Binding IsSelected}"
+                        PointerPressed="OnTurnPressed" Opacity="{Binding Opacity}">
+                  <StackPanel Spacing="4">
+                    <controls:RubyText Text="{Binding Headline}" PerCharacterReading="{Binding HeadlineReading}"
+                                       BaseFontSize="{DynamicResource UtTextSize}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+                    <controls:RubyText Text="{Binding Subline}" PerCharacterReading="{Binding SublineReading}"
+                                       IsVisible="{Binding HasSubline}"
+                                       BaseFontSize="{DynamicResource UtSmallTextSize}"
+                                       Foreground="{DynamicResource UtSub}" PinyinForeground="{DynamicResource UtMeta}" />
+                    <TextBlock Classes="meta" Text="{Binding Suffix}" />
+                    <controls:HoldBar Fraction="{Binding HoldRemaining}" IsVisible="{Binding IsHeld}" BarHeight="3" />
                   </StackPanel>
-                  <Button Grid.Column="1"
-                          Content="..."
-                          Click="OnTurnMenuClick"
-                          VerticalAlignment="Top"
-                          Margin="8,0,0,0"
-                          Padding="8,2"
-                          CornerRadius="6"
-                          ToolTip.Tip="Re-read this line or pin the pair" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
 
+        <!-- Transcript: original with pinyin, translation and a meta line, for following along. -->
+        <ScrollViewer x:Name="TranscriptScroll" IsVisible="{Binding IsTranscript}" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Turns}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TurnViewModel">
+                <Border Classes="turn" Classes.selected="{Binding IsSelected}"
+                        PointerPressed="OnTurnPressed" Opacity="{Binding Opacity}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="7">
+                      <controls:RubyText Text="{Binding Source}" PerCharacterReading="{Binding SourceReading}"
+                                         BaseFontSize="{DynamicResource UtMidTextSize}"
+                                         Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+                      <controls:RubyText Text="{Binding Translation}" PerCharacterReading="{Binding TranslationReading}"
+                                         IsVisible="{Binding HasTranslation}"
+                                         BaseFontSize="{DynamicResource UtSmallTextSize}"
+                                         Foreground="{DynamicResource UtTranslation}" PinyinForeground="{DynamicResource UtPinyin}" />
+                      <TextBlock Classes="meta" Text="{Binding Meta}" />
+                      <controls:HoldBar Fraction="{Binding HoldRemaining}" IsVisible="{Binding IsHeld}" BarHeight="3" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="tool" Content="{Binding PinGlyph}" Click="OnPinPhraseButton"
+                            VerticalAlignment="Top" ToolTip.Tip="Pin this phrase" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Side by side: their language on the left, English on the right, one row per turn. -->
+        <ScrollViewer x:Name="SideScroll" IsVisible="{Binding IsSideBySide}" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Turns}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TurnViewModel">
+                <Border Classes="turn" Classes.selected="{Binding IsSelected}"
+                        PointerPressed="OnTurnPressed" Opacity="{Binding Opacity}">
+                  <Grid ColumnDefinitions="*,16,*">
+                    <controls:RubyText Grid.Column="0" Text="{Binding OtherSide}" PerCharacterReading="{Binding OtherReading}"
+                                       BaseFontSize="{DynamicResource UtMidTextSize}"
+                                       Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+                    <controls:RubyText Grid.Column="2" Text="{Binding EnglishSide}"
+                                       BaseFontSize="{DynamicResource UtMidTextSize}"
+                                       Foreground="{DynamicResource UtTranslation}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Across: a tablet or 2-in-1 laid flat between two people; the far half faces them. -->
+        <Grid IsVisible="{Binding IsFaceToFace}" RowDefinitions="*,2,*">
+          <LayoutTransformControl Grid.Row="0">
+            <LayoutTransformControl.LayoutTransform>
+              <RotateTransform Angle="180" />
+            </LayoutTransformControl.LayoutTransform>
+            <ScrollViewer x:Name="FarScroll" VerticalScrollBarVisibility="Hidden">
+              <ItemsControl ItemsSource="{Binding Turns}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TurnViewModel">
+                    <Border Classes="subtitle" Opacity="{Binding Opacity}">
+                      <controls:RubyText Text="{Binding OtherSide}" PerCharacterReading="{Binding OtherReading}"
+                                         BaseFontSize="{DynamicResource UtTextSize}" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource UtText}" PinyinForeground="{DynamicResource UtPinyin}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </LayoutTransformControl>
+          <Border Grid.Row="1" Background="{DynamicResource UtBorder}" />
+          <ScrollViewer x:Name="NearScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Turns}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TurnViewModel">
+                  <Border Classes="subtitle" Classes.selected="{Binding IsSelected}"
+                          PointerPressed="OnTurnPressed" Opacity="{Binding Opacity}">
+                    <controls:RubyText Text="{Binding EnglishSide}"
+                                       BaseFontSize="{DynamicResource UtTextSize}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource UtText}" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Panel>
     </DockPanel>
 
     <!-- Long-press sheet: the same two answers as the Android HearingSheet. -->
     <Border IsVisible="{Binding IsSheetOpen}"
-            Background="#B3000000"
-            PointerPressed="OnSheetBackgroundPressed"
-            VerticalAlignment="Stretch"
-            HorizontalAlignment="Stretch">
-      <Border Background="#1B1F27"
+            Background="{DynamicResource UtScrim}"
+            PointerPressed="OnSheetBackgroundPressed">
+      <Border Background="{DynamicResource UtCard}"
               CornerRadius="12,12,0,0"
-              BorderBrush="#2B3140"
+              BorderBrush="{DynamicResource UtBorder}"
               BorderThickness="0,1,0,0"
               Padding="24"
               VerticalAlignment="Bottom">
         <StackPanel Spacing="10" MaxWidth="600">
           <TextBlock Classes="heading" FontSize="18" Text="{Binding SheetHeard}" />
-          <TextBlock Classes="status" Text="{Binding SheetSource}" MaxHeight="90" MaxLines="3" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="status" Text="{Binding SheetSource}" MaxLines="3" TextTrimming="CharacterEllipsis" />
 
           <TextBlock Classes="label" Text="It was another language" Margin="0,8,0,0" />
-          <TextBlock Classes="meta"
-                     Text="Read this line again in the language you choose, and translate it again." />
+          <TextBlock Classes="meta" Text="Read this line again in the language you choose, and translate it again." />
           <ComboBox ItemsSource="{Binding SheetLanguages}"
                     SelectedItem="{Binding SelectedSheetLanguage, Mode=TwoWay}"
                     HorizontalAlignment="Stretch">
@@ -167,28 +268,21 @@
       </Border>
     </Border>
 
-    <!-- First run: what the app does, which pair, and where the microphone is. -->
-    <Border IsVisible="{Binding IsOnboardingVisible}" Background="#12141A">
+    <!-- First run: one question, then it listens. -->
+    <Border IsVisible="{Binding IsOnboardingVisible}" Background="{DynamicResource UtBg}">
       <ScrollViewer>
         <StackPanel MaxWidth="540" Spacing="12" VerticalAlignment="Center" Margin="28">
           <TextBlock Classes="heading" FontSize="30" Text="Universal Translator" />
-          <TextBlock Classes="status"
-                     Text="Speak into the microphone. Each line keeps what was said, with pinyin over the Chinese, and the English under it." />
+          <TextBlock Classes="status" FontSize="15"
+                     Text="Talk, and each sentence appears with its translation, pinyin over the Chinese. Everything runs on this PC; after the one-time download it works offline." />
           <TextBlock Classes="label" Text="How will you translate?" Margin="0,8,0,0" />
-          <RadioButton x:Name="OnboardZhEn"
-                       GroupName="pair"
-                       IsChecked="True"
-                       Content="Chinese and English - both directions, fully offline" />
-          <RadioButton x:Name="OnboardAny"
-                       GroupName="pair"
-                       Content="Every language into English - other languages need a network engine" />
-          <Button Content="Start translating"
-                  Click="OnOnboardingStart"
-                  Classes="primary"
-                  Height="48"
-                  Margin="0,8,0,0" />
+          <RadioButton x:Name="OnboardZhEn" GroupName="pair" IsChecked="True"
+                       Content="中文 ⇄ English: two-way, each of you reads the other" />
+          <RadioButton x:Name="OnboardAny" GroupName="pair"
+                       Content="Anything you hear, into English" />
+          <Button Content="Start translating" Click="OnOnboardingStart" Classes="primary" Height="48" Margin="0,8,0,0" />
           <TextBlock Classes="meta"
-                     Text="Hold the button under the transcript to talk and release when the sentence is done. Speech recognition and Chinese translation stay on this PC." />
+                     Text="It listens hands-free: just talk. Space pauses. Right-click any line to copy it as Chinese, English, or with pinyin over the characters, or to pin it." />
         </StackPanel>
       </ScrollViewer>
     </Border>
