@@ -4,13 +4,14 @@ using UniversalTranslator.Core;
 
 namespace UniversalTranslator.Translation;
 
-/// <summary>One finished transcript turn: what was said and what it means in English.</summary>
+/// <summary>One finished transcript turn: what was said and what it means in the pair's other language.</summary>
 public sealed record TurnResult(
     string Source,
     string? Translation,
     string? Language,
     string Engine,
-    string? Note = null);
+    string? Note = null,
+    string? TranslationLanguage = null);
 
 /// <summary>
 /// record → transcribe (SenseVoice) → translate (Bergamot) → turn.
@@ -63,28 +64,30 @@ public sealed class TranslationPipeline : IDisposable
             return new TurnResult(text, null, null, "SenseVoice", "Could not determine the spoken language.");
         }
 
-        var target = settings.Pair.To;
-
-        if (string.Equals(language, target, StringComparison.Ordinal)
-            || (LanguageTags.IsEnglish(language) && LanguageTags.IsEnglish(target)))
+        // Where this turn should be translated, if anywhere. The Chinese-English
+        // pair is two-way: English speech goes back to Chinese (with pinyin over
+        // the result), Chinese speech goes to English.
+        var destination = TranslationDirection.Destination(settings.Pair, language);
+        if (destination is null)
         {
             return new TurnResult(text, null, language, "SenseVoice");
         }
 
         var resolved = EngineResolver.ResolveEngine(
-            language, target, settings.Engine, bergamotAvailable: true);
+            language, destination, settings.Engine, bergamotAvailable: true);
         if (resolved == TranslationEngine.MlKit)
         {
-            return new TurnResult(text, null, language, "SenseVoice", MlKitNote(settings, language, target));
+            return new TurnResult(text, null, language, "SenseVoice", MlKitNote(settings, language, destination));
         }
 
         var translator = EnsureTranslator();
         try
         {
-            var translation = LanguageTags.IsEnglish(language)
+            var translation = string.Equals(destination, "zh", StringComparison.Ordinal)
                 ? translator.TranslateEnToZh(text).Trim()
                 : translator.TranslateZhToEn(text).Trim();
-            return new TurnResult(text, translation, language, "SenseVoice + Bergamot");
+            return new TurnResult(text, translation, language, "SenseVoice + Bergamot",
+                TranslationLanguage: destination);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {

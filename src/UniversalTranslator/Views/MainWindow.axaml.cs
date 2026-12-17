@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _holdTimer = new();
     private readonly DispatcherTimer _longPressTimer = new();
     private TurnViewModel? _pressedTurn;
+    private Point _turnPressPoint;
 
     public MainWindow()
     {
@@ -25,6 +27,52 @@ public partial class MainWindow : Window
         _holdTimer.Tick += OnHoldTick;
         _longPressTimer.Interval = TimeSpan.FromMilliseconds(LongPressMilliseconds);
         _longPressTimer.Tick += OnLongPressTick;
+
+        // Button marks PointerPressed/PointerReleased as Handled in its own class
+        // handler, so XAML-attached Pointer* handlers (handledEventsToo: false) never
+        // fire. Hook with handledEventsToo: true so hold-to-talk actually starts.
+        RecordButton.AddHandler(PointerPressedEvent, OnRecordPressed,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        RecordButton.AddHandler(PointerReleasedEvent, OnRecordReleased,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        RecordButton.AddHandler(PointerCaptureLostEvent, OnRecordCaptureLost,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+
+        // DIAG: log every pointer press/release that reaches the window, at tunnel time,
+        // so we can see whether clicks arrive at all and with which button.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var pt = e.GetPosition(this);
+            var props = e.GetCurrentPoint(this).Properties;
+            Diag.Log($"window: PointerPressed at {pt.X:F0},{pt.Y:F0} src={e.Source?.GetType().Name} " +
+                     $"left={props.IsLeftButtonPressed} right={props.IsRightButtonPressed} mid={props.IsMiddleButtonPressed} " +
+                     $"kind={props.PointerUpdateKind}");
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            var pt = e.GetPosition(this);
+            Diag.Log($"window: PointerReleased at {pt.X:F0},{pt.Y:F0} src={e.Source?.GetType().Name}");
+            // Safety net: the turn Border no longer captures the pointer (ruby text
+            // needs the moves for selection), so a release outside the turn still
+            // has to end the long-press wait.
+            _longPressTimer.Stop();
+            _pressedTurn = null;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        // A press that turns into a drag is selection, not a hold: cancel the
+        // long-press wait as soon as the pointer moves past wobble distance.
+        AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (_pressedTurn is null) return;
+            var p = e.GetPosition(this);
+            var dx = p.X - _turnPressPoint.X;
+            var dy = p.Y - _turnPressPoint.Y;
+            if (Math.Sqrt(dx * dx + dy * dy) > 10)
+            {
+                _longPressTimer.Stop();
+                _pressedTurn = null;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     /// <summary>Follow the newest turn as it lands.</summary>
@@ -44,11 +92,21 @@ public partial class MainWindow : Window
 
     private void OnRecordPressed(object? sender, PointerPressedEventArgs e)
     {
+        Diag.Log($"OnRecordPressed: enter, DataContext={DataContext?.GetType().Name}");
         if (DataContext is not MainWindowViewModel viewModel) return;
-        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
+        {
+            Diag.Log("OnRecordPressed: right button -> return");
+            return;
+        }
 
         viewModel.BeginHold();
-        if (viewModel.IsRecording) _holdTimer.Start();
+        Diag.Log($"OnRecordPressed: after BeginHold IsRecording={viewModel.IsRecording}");
+        if (viewModel.IsRecording)
+        {
+            _holdTimer.Start();
+            e.Pointer.Capture(RecordButton);
+        }
     }
 
     private async void OnRecordReleased(object? sender, PointerReleasedEventArgs e)
@@ -58,6 +116,7 @@ public partial class MainWindow : Window
         {
             await viewModel.EndHoldAsync();
         }
+        e.Pointer.Capture(null);
     }
 
     private async void OnRecordCaptureLost(object? sender, PointerCaptureLostEventArgs e)
@@ -96,7 +155,10 @@ public partial class MainWindow : Window
         }
 
         _pressedTurn = turn;
-        e.Pointer.Capture(control);
+        _turnPressPoint = e.GetPosition(this);
+        // No pointer capture here on purpose: ruby text inside the turn needs the
+        // move events for drag-selection. The window-level release/move handlers
+        // end the long-press wait instead.
         _longPressTimer.Start();
     }
 

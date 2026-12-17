@@ -20,4 +20,9 @@
     <ProjectReference Include="..\UniversalTranslator\UniversalTranslator.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Shared-rule test vectors copied from the voicepad-core repo (fixtures/). -->
+    <Content Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

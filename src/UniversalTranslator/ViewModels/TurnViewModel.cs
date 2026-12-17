@@ -17,6 +17,7 @@ public sealed class TurnViewModel : INotifyPropertyChanged
     private string _translation;
     private string _meta;
     private string? _language;
+    private string? _translationLanguage;
 
     public TurnViewModel(TurnResult turn, float[]? samples = null)
     {
@@ -24,6 +25,7 @@ public sealed class TurnViewModel : INotifyPropertyChanged
         _translation = turn.Translation ?? string.Empty;
         _meta = MetaFor(turn);
         _language = turn.Language;
+        _translationLanguage = turn.TranslationLanguage;
         Samples = samples;
     }
 
@@ -62,6 +64,21 @@ public sealed class TurnViewModel : INotifyPropertyChanged
             if (!SetField(ref _language, value)) return;
             OnPropertyChanged(nameof(HeardLabel));
             OnPropertyChanged(nameof(Reading));
+            OnPropertyChanged(nameof(SourceHasRuby));
+            OnPropertyChanged(nameof(SourceNoRuby));
+        }
+    }
+
+    /// <summary>Language of the translation, when there is one (drives its ruby).</summary>
+    public string? TranslationLanguage
+    {
+        get => _translationLanguage;
+        private set
+        {
+            if (!SetField(ref _translationLanguage, value)) return;
+            OnPropertyChanged(nameof(TranslationReading));
+            OnPropertyChanged(nameof(TranslationHasRuby));
+            OnPropertyChanged(nameof(TranslationNoRuby));
         }
     }
 
@@ -75,12 +92,29 @@ public sealed class TurnViewModel : INotifyPropertyChanged
     public Func<string, string?>? Reading =>
         Language is "zh" ? PinyinCatalog.Reading : null;
 
+    /// <summary>Pinyin for the translation's ruby, when the translation is Chinese.</summary>
+    public Func<string, string?>? TranslationReading =>
+        TranslationLanguage is "zh" ? PinyinCatalog.Reading : null;
+
+    /// <summary>The source line is Chinese: render it as ruby (and make it selectable).</summary>
+    public bool SourceHasRuby => Language is "zh";
+
+    /// <summary>The source line is not Chinese: render it as plain selectable text.</summary>
+    public bool SourceNoRuby => Language is not "zh";
+
+    /// <summary>The translation is Chinese: render it as ruby.</summary>
+    public bool TranslationHasRuby => HasTranslation && TranslationLanguage is "zh";
+
+    /// <summary>The translation exists but is not Chinese: plain selectable text.</summary>
+    public bool TranslationNoRuby => HasTranslation && TranslationLanguage is not "zh";
+
     public void Update(TurnResult turn)
     {
         Source = Clean(turn.Source);
         Translation = turn.Translation ?? string.Empty;
         Meta = MetaFor(turn);
         Language = turn.Language;
+        TranslationLanguage = turn.TranslationLanguage;
     }
 
     private static string Clean(string source) =>

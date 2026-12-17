@@ -1,63 +1,84 @@
 namespace UniversalTranslator.Core;
 
 /// <summary>
-/// How far behind the recogniser is, for the one number the UI needs to break a
-/// silent failure.
+/// How far behind the recogniser is — the one number that tells a quiet room from a
+/// stalled model.
 ///
-/// Audio is captured whether or not the model keeps up, and a note is saved before
-/// a word is transcribed, so a slow model costs time rather than content. What it
-/// does cost is trust: the preview simply stops growing, and nothing on screen says
-/// whether the pause is a quiet room or a model that is twenty seconds behind. That
-/// is the failure the app is built to refuse — "I thought it was translating".
+/// Audio is captured whether or not the model keeps up, and a line is finished before
+/// a word is transcribed, so a slow model costs time rather than content. What it does
+/// cost is trust: the preview simply stops growing, and nothing on screen says whether
+/// the pause is a quiet room or a model that is twenty seconds behind.
 ///
 /// The measure is the age of the oldest finished utterance still waiting for a model
-/// call: audio that is captured, has speech in it, and has no text yet. Anything
-/// below <see cref="NoticeSeconds"/> is noise, not backlog — Whisper deliberately batches up to
-/// fifteen seconds before it decodes, and the app must not call that "behind".
+/// call: audio that is captured, has speech in it, and has no text yet. Anything below
+/// <see cref="NoticeSeconds"/> is noise, not backlog — Whisper deliberately batches up
+/// to fifteen seconds before it decodes, and the app must not call that "behind".
 ///
 /// The age must keep counting while a model call stalls: the utterance being
-/// transcribed stays the oldest waiting one until its call returns, so the notice
-/// rises for exactly as long as the model is stuck instead of freezing at zero.
+/// transcribed stays the oldest waiting one until its call returns, so the notice rises
+/// for exactly as long as the model is stuck instead of freezing at zero.
 ///
-/// Port of <c>com.voicepad.app.data.Backlog</c>. The Windows app is hold-to-talk
-/// (one clip at a time, no continuous/VAD backlog), so nothing in the app consumes
-/// this yet — it exists for parity and for a future continuous-recording mode.
+/// The shared rule measures from where the oldest waiting utterance *ended* — how long
+/// it has been waiting — not from where it began, which would inflate the backlog by
+/// the utterance's own length. Positions are sample counts at the capture rate.
+///
+/// The Windows app is hold-to-talk plus discrete always-on clips (the microphone is
+/// stopped while a clip is processed), so nothing in the app consumes this yet — it
+/// exists for parity with the shared core and for a future continuous-recording mode.
+/// Port of the backlog family from <c>voicepad-core/core/src/split_timing.rs</c>
+/// (behind_seconds, oldest_waiting, settled_up_to). The should_split / plan_pass half
+/// of that module needs continuous capture and a final pass, neither of which this
+/// build has.
 /// </summary>
 public static class Backlog
 {
     /// <summary>Waiting time that means the model is not keeping up, in seconds.</summary>
-    public const int NoticeSeconds = 20;
+    public const long NoticeSeconds = 20;
 
     /// <summary>
-    /// Seconds of finished speech waiting for a model call, or 0 while the
-    /// recogniser is keeping up. <paramref name="oldestPendingStart"/> is the position
-    /// (in samples) where the oldest waiting utterance begins, or null when nothing waits.
+    /// Seconds of finished speech waiting for a model call, or 0 while the recogniser
+    /// is keeping up. <paramref name="oldestWaitingEnd"/> is the position (in samples)
+    /// where the oldest waiting utterance ended, or null when nothing waits.
     /// </summary>
-    public static int BehindSeconds(int audioEnd, int? oldestPendingStart, int sampleRate)
+    public static long BehindSeconds(
+        long recordedUpTo,
+        long? oldestWaitingEnd,
+        int sampleRate,
+        long noticeSeconds = NoticeSeconds)
     {
-        if (oldestPendingStart is null || sampleRate <= 0) return 0;
-        var waiting = audioEnd - oldestPendingStart.Value;
-        if (waiting <= 0) return 0;
-        var seconds = waiting / sampleRate;
-        return seconds < NoticeSeconds ? 0 : seconds;
+        if (oldestWaitingEnd is null || sampleRate <= 0) return 0;
+        if (recordedUpTo <= oldestWaitingEnd.Value) return 0;
+        var seconds = (recordedUpTo - oldestWaitingEnd.Value) / sampleRate;
+        return seconds < noticeSeconds ? 0 : seconds;
     }
 
     /// <summary>
-    /// The oldest position still waiting for a model call: the utterance a call
-    /// is stalled on — it leaves the pending queue before the call and only
-    /// comes back when the call returns, so without it the count would freeze
-    /// at zero for exactly the stall it exists to show — or the head of any
-    /// channel's pending queue, whichever is older. Null when nothing waits.
+    /// Where the oldest speech still waiting for a model call ended, counting a call in
+    /// flight as waiting: while a call runs, the utterance it is inside has left the
+    /// pending queue, and a stalled call is exactly what this number exists to show.
+    /// Null when nothing waits.
     /// </summary>
-    public static int? OldestWaiting(int? inFlightStart, IReadOnlyList<int?> pendingHeads)
+    public static long? OldestWaiting(long? inFlightEnd, IEnumerable<long> pendingEnds)
     {
-        int? oldest = inFlightStart;
-        foreach (var head in pendingHeads)
+        long? oldest = inFlightEnd;
+        foreach (var end in pendingEnds)
         {
-            if (head is null) continue;
-            if (oldest is null || head.Value < oldest.Value) oldest = head.Value;
+            if (oldest is null || end < oldest.Value) oldest = end;
         }
 
         return oldest;
+    }
+
+    /// <summary>
+    /// The position up to which nothing is left to transcribe.
+    ///
+    /// Quiet needs no text, so it counts as done: otherwise ten quiet minutes look like
+    /// a model ten minutes behind. The detector also confirms speech a moment after it
+    /// starts, so the last two seconds are not counted as settled.
+    /// </summary>
+    public static long SettledUpTo(long committedUpTo, long detectedUpTo, bool idle, int sampleRate)
+    {
+        if (!idle || sampleRate <= 0) return committedUpTo;
+        return Math.Max(committedUpTo, detectedUpTo - 2L * sampleRate);
     }
 }

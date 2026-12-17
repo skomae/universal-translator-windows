@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Avalonia.Threading;
 using UniversalTranslator.Audio;
 using UniversalTranslator.Core;
 using UniversalTranslator.Storage;
@@ -39,6 +40,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private LanguageOption? _selectedSheetLanguage;
     private CancellationTokenSource? _downloadCts;
 
+    // Always-listening mode: a level watcher ends each line when the speaker
+    // pauses, the clip goes through the same pipeline as a hold, and listening
+    // resumes right after.
+    private const int AlwaysOnTickMilliseconds = 120;
+    private readonly UtteranceSegmenter _segmenter = new();
+    private DispatcherTimer? _alwaysTimer;
+    private bool _isAlwaysOn;
+    private bool _alwaysClipRunning;
+    private bool _alwaysFinishing;
+    private int _faintRunTicks;
+
     public MainWindowViewModel(
         AppOptions options,
         UserSettings? settings = null,
@@ -76,6 +88,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             if (!SetField(ref _isRecording, value)) return;
             OnPropertyChanged(nameof(RecordButtonText));
             OnPropertyChanged(nameof(CanRecord));
+            OnPropertyChanged(nameof(CanToggleAlwaysOn));
             OnPropertyChanged(nameof(HoldVisible));
         }
     }
@@ -94,7 +107,168 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public string RecordButtonText =>
         IsRecording ? "Listening - release to stop" : IsBusy ? "Working..." : "Hold to talk";
 
-    public bool CanRecord => !IsBusy;
+    public bool CanRecord => !IsBusy && !IsAlwaysOn;
+
+    // ---- always listening ------------------------------------------------------
+
+    /// <summary>
+    /// Hands-free mode: the microphone stays open, each line ends when the
+    /// speaker pauses, and the clip goes through the same pipeline as a hold.
+    /// Bounces back to false when a hold is running or the microphone fails.
+    /// </summary>
+    public bool IsAlwaysOn
+    {
+        get => _isAlwaysOn;
+        set
+        {
+            if (value && (IsRecording || _disposed))
+            {
+                OnPropertyChanged(nameof(IsAlwaysOn));
+                return;
+            }
+            if (!SetField(ref _isAlwaysOn, value)) return;
+            NotifyAlwaysOnDependents();
+
+            if (value)
+            {
+                if (!StartAlwaysClip())
+                {
+                    _isAlwaysOn = false;
+                    NotifyAlwaysOnDependents();
+                    return;
+                }
+                ResetSegmentation();
+                _alwaysTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(AlwaysOnTickMilliseconds),
+                };
+                _alwaysTimer.Tick += OnAlwaysTick;
+                _alwaysTimer.Start();
+                Status = "Always listening. Speak naturally - each line ends when you pause.";
+            }
+            else
+            {
+                _alwaysTimer?.Stop();
+                _alwaysTimer = null;
+                var clipRunning = _alwaysClipRunning;
+                _alwaysClipRunning = false;
+                Status = "Always listening off.";
+                if (clipRunning) _ = FinishAlwaysUtteranceAsync();
+            }
+        }
+    }
+
+    public string AlwaysOnLabel => IsAlwaysOn ? "\U0001F3A4 Listening" : "\U0001F3A4 Always";
+
+    public bool CanToggleAlwaysOn => !_disposed && !IsRecording;
+
+    private void NotifyAlwaysOnDependents()
+    {
+        OnPropertyChanged(nameof(AlwaysOnLabel));
+        OnPropertyChanged(nameof(CanToggleAlwaysOn));
+        OnPropertyChanged(nameof(CanRecord));
+        OnPropertyChanged(nameof(RecordButtonText));
+    }
+
+    private void ResetSegmentation()
+    {
+        _segmenter.ResetUtterance();
+        _faintRunTicks = 0;
+    }
+
+    private bool StartAlwaysClip()
+    {
+        try
+        {
+            _recorder.Start();
+            _alwaysClipRunning = true;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Status = "Microphone unavailable: " + ex.Message;
+            return false;
+        }
+    }
+
+    private async void OnAlwaysTick(object? sender, EventArgs e)
+    {
+        if (!IsAlwaysOn || _disposed)
+        {
+            _alwaysTimer?.Stop();
+            return;
+        }
+        if (_alwaysFinishing || IsBusy) return;
+
+        if (!_alwaysClipRunning)
+        {
+            if (!StartAlwaysClip())
+            {
+                IsAlwaysOn = false;
+                return;
+            }
+            ResetSegmentation();
+            return;
+        }
+
+        var peak = _recorder.CurrentPeak;
+        var loud = peak >= UtteranceSegmenter.SpeechThreshold;
+        _faintRunTicks = loud ? _faintRunTicks + 1 : 0;
+        if (loud)
+        {
+            // A short sound at the room's own level does not hold the line open once
+            // something has been said (voicepad-core room_noise). Before the first word,
+            // and while the room is still unknown, every sound counts.
+            var roomDb = _recorder.RoomLevelDb();
+            var runSeconds = _faintRunTicks * AlwaysOnTickMilliseconds / 1000.0;
+            if (roomDb is not null &&
+                !RoomNoise.CountsAsTalking(_segmenter.IsSpeaking, runSeconds, _recorder.CurrentLevelDb, roomDb))
+            {
+                peak = 0f;
+            }
+        }
+
+        var result = _segmenter.Feed(peak);
+        if (result is UtteranceSegmenter.Event.UtteranceEnd or UtteranceSegmenter.Event.MaxLength)
+        {
+            if (result == UtteranceSegmenter.Event.MaxLength) Status = "That line ran long - cutting it here.";
+            await FinishAlwaysUtteranceAsync();
+        }
+        else if (result == UtteranceSegmenter.Event.UtteranceStart)
+        {
+            Status = "Listening...";
+        }
+    }
+
+    /// <summary>Stops the current always-on clip, transcribes it if it carried speech, and listens again.</summary>
+    private async Task FinishAlwaysUtteranceAsync()
+    {
+        _alwaysFinishing = true;
+        _alwaysClipRunning = false;
+
+        float[] samples;
+        try
+        {
+            samples = await _recorder.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            Status = "Could not stop the recorder: " + ex.Message;
+            samples = Array.Empty<float>();
+        }
+
+        var worthIt = _segmenter.WorthProcessing && samples.Length >= MicRecorder.SampleRate / 2;
+        ResetSegmentation();
+
+        if (worthIt) await ProcessAsync(samples, isAutoSegment: true);
+
+        if (IsAlwaysOn && !_disposed)
+        {
+            if (StartAlwaysClip()) ResetSegmentation();
+            else IsAlwaysOn = false;
+        }
+        _alwaysFinishing = false;
+    }
 
     /// <summary>1 at the start of the hold, 0 when it runs out (see HoldBarTiming).</summary>
     public double HoldFraction
@@ -157,6 +331,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public void BeginHold()
     {
+        Diag.Log($"BeginHold: enter disposed={_disposed} busy={IsBusy} recording={IsRecording}");
         if (_disposed || IsBusy || IsRecording) return;
 
         try
@@ -165,10 +340,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex)
         {
+            Diag.Log($"BeginHold: recorder.Start threw: {ex}");
             Status = "Microphone unavailable: " + ex.Message;
             return;
         }
 
+        Diag.Log("BeginHold: recorder started OK");
         IsRecording = true;
         _holdStarted = _clock();
         HoldFraction = 1;
@@ -210,7 +387,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         await ProcessAsync(samples);
     }
 
-    private async Task ProcessAsync(float[] samples)
+    private async Task ProcessAsync(float[] samples, bool isAutoSegment = false)
     {
         IsBusy = true;
         Status = "Transcribing...";
@@ -219,6 +396,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             var pipeline = _pipeline ??= new TranslationPipeline(_options);
             var settings = Settings.Conversation;
             var turn = await Task.Run(() => pipeline.Process(samples, settings));
+            // An always-on line is audio the level watcher already flagged, so the
+            // model's exact answers to silence (".", "Yeah.", "Thank you.") are dropped
+            // instead of becoming a turn (voicepad-core silence_text). A hold is the
+            // reader's own explicit action, so it keeps whatever the model heard.
+            if (isAutoSegment && !SilenceText.IsSpeechSegment(turn.Source))
+            {
+                Status = "Heard nothing but noise - the line was dropped.";
+                return;
+            }
+
             Turns.Add(new TurnViewModel(turn, samples));
             Status = turn.Note ?? "Done.";
         }
@@ -425,6 +612,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _disposed = true;
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
+        _alwaysTimer?.Stop();
+        _alwaysTimer = null;
         _recorder.Dispose();
         _pipeline?.Dispose();
     }
