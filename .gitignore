@@ -50,3 +50,5 @@ vm/*.sh
 vm/*.spice
 vm/*.permall
 vm/*.swtpm*
+vm/windows-11/
+vm/__pycache__/
